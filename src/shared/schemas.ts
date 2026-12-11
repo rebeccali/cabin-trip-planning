@@ -1,0 +1,253 @@
+import { z } from 'zod';
+import { THEME_IDS } from './themes.js';
+
+export const RESERVED_SLUGS = new Set([
+  'api',
+  'auth',
+  'admin',
+  'login',
+  'logout',
+  'assets',
+  'health',
+  'favicon.ico',
+  'robots.txt',
+]);
+
+export const slugSchema = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .regex(/^[a-z0-9][a-z0-9-]{1,48}[a-z0-9]$/, 'Slug must be 3-50 lowercase letters, numbers, or hyphens')
+  .refine((s) => !RESERVED_SLUGS.has(s), 'This URL slug is reserved');
+
+export const safeUrlSchema = z
+  .string()
+  .trim()
+  .max(2000)
+  .refine(
+    (val) => {
+      if (val === '') return true;
+      try {
+        const parsed = new URL(val);
+        return parsed.protocol === 'http:' || parsed.protocol === 'https:';
+      } catch {
+        return false;
+      }
+    },
+    'Must be a valid http(s) URL',
+  );
+
+export const venmoHandleSchema = z
+  .string()
+  .trim()
+  .max(60)
+  .transform((v) => v.replace(/^@+/, ''))
+  .refine((v) => v === '' || /^[a-zA-Z0-9._-]{1,50}$/.test(v), 'Invalid Venmo handle');
+
+/** Empty string = open trip (no password); otherwise 10+ characters. */
+const tripPasswordSchema = z
+  .string()
+  .max(128)
+  .refine((v) => v === '' || v.length >= 10, 'Password must be at least 10 characters, or empty for no password');
+
+export const createTripSchema = z.object({
+  slug: slugSchema,
+  title: z.string().trim().min(1, 'Title is required').max(120),
+  password: tripPasswordSchema.optional().default(''),
+  originCity: z.string().trim().max(120).optional().default(''),
+});
+
+export const updateTripAdminSchema = z.object({
+  title: z.string().trim().min(1).max(120).optional(),
+  password: tripPasswordSchema.optional(),
+  originCity: z.string().trim().max(120).optional(),
+});
+
+export const unlockTripSchema = z.object({
+  password: z.string().min(1).max(256),
+});
+
+export const updateTripDetailsSchema = z.object({
+  title: z.string().trim().min(1).max(120).optional(),
+  originCity: z.string().trim().max(120).optional(),
+  chosenStayId: z.string().uuid().nullable().optional(),
+  startDate: z.string().trim().max(40).optional(),
+  endDate: z.string().trim().max(40).optional(),
+  address: z.string().trim().max(400).optional(),
+  logisticsNotes: z.string().trim().max(4000).optional(),
+  packingShared: z.string().trim().max(20000).optional(),
+  packingIndividual: z.string().trim().max(20000).optional(),
+  settlementMode: z.enum(['min_tx', 'hub']).optional(),
+  theme: z.enum(THEME_IDS).optional(),
+  bedsEnabled: z.boolean().optional(),
+  beds: z
+    .object({
+      columns: z.array(z.string().max(80)).min(1).max(12),
+      rows: z.array(z.array(z.string().max(500)).max(12)).max(60),
+      widths: z.array(z.number().int().min(48).max(800).nullable()).max(12).optional(),
+    })
+    .optional(),
+});
+
+export const scheduleCreateSchema = z.object({
+  day: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Pick a day'),
+  time: z.string().trim().max(40).optional().default(''),
+  text: z.string().trim().min(1, 'Add what is happening').max(500),
+});
+
+export const schedulePatchSchema = z.object({
+  day: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  time: z.string().trim().max(40).optional(),
+  text: z.string().trim().min(1).max(500).optional(),
+});
+
+const nullableInt = (max: number) => z.number().int().min(0).max(max).nullable().optional();
+
+export const stayInputSchema = z.object({
+  name: z.string().trim().min(1, 'Name is required').max(200),
+  url: safeUrlSchema.optional().default(''),
+  imageUrl: safeUrlSchema.optional().default(''),
+  priceTotalCents: nullableInt(100_000_000),
+  pricePerNightCents: nullableInt(10_000_000),
+  datesText: z.string().trim().max(120).optional().default(''),
+  location: z.string().trim().max(200).optional().default(''),
+  distanceFromOrigin: z.string().trim().max(120).optional().default(''),
+  distanceMinutes: nullableInt(100_000),
+  beds: nullableInt(200),
+  bedrooms: nullableInt(100),
+  bathrooms: z.number().min(0).max(100).nullable().optional(),
+  maxGuests: nullableInt(200),
+  hasHotTub: z.boolean().nullable().optional(),
+  hasSauna: z.boolean().nullable().optional(),
+  notes: z.string().trim().max(4000).optional().default(''),
+  aiSummary: z.string().trim().max(2000).optional().default(''),
+});
+
+export const stayPatchSchema = stayInputSchema.partial();
+
+export const stayExtractRequestSchema = z.object({
+  rawInput: z.string().trim().min(3, 'Paste a link or listing notes').max(12000),
+  originCity: z.string().trim().max(120).optional(),
+  stayId: z.string().uuid().optional(),
+});
+
+export const personCreateSchema = z.object({
+  name: z.string().trim().min(1, 'Name is required').max(80),
+  likelihood: z.number().int().min(0).max(100).optional().default(100),
+  contact: z.string().trim().max(160).optional().default(''),
+  venmo: venmoHandleSchema.optional().default(''),
+  dietary: z.string().trim().max(240).optional().default(''),
+});
+
+export const personPatchSchema = personCreateSchema.partial();
+
+export const MAX_CAR_SEATS = 16;
+
+const carRiderSchema = z.object({
+  name: z.string().trim().max(80).optional().default(''),
+  note: z.string().trim().max(500).optional().default(''),
+});
+
+const carDirectionSchema = z.enum(['there', 'back']);
+
+export const carpoolCreateSchema = z.object({
+  direction: carDirectionSchema.optional().default('there'),
+  name: z.string().trim().max(80).optional().default(''),
+  /** First rider is the driver seat. Omit to start with `seats` empty seats. */
+  riders: z.array(carRiderSchema).min(1).max(MAX_CAR_SEATS).optional(),
+  /** Total seats including the driver, used only when `riders` is omitted. */
+  seats: z.number().int().min(1).max(MAX_CAR_SEATS).optional().default(4),
+  notes: z.string().trim().max(4000).optional().default(''),
+});
+
+export const carpoolPatchSchema = z.object({
+  direction: carDirectionSchema.optional(),
+  name: z.string().trim().max(80).optional(),
+  riders: z.array(carRiderSchema).min(1).max(MAX_CAR_SEATS).optional(),
+  notes: z.string().trim().max(4000).optional(),
+});
+
+export const activityCreateSchema = z.object({
+  text: z.string().trim().min(1, 'Activity text is required').max(400),
+  url: safeUrlSchema.optional().default(''),
+  addedBy: z.string().trim().max(80).optional().default(''),
+  notes: z.string().trim().max(10000).optional().default(''),
+});
+
+export const activityPatchSchema = z.object({
+  text: z.string().trim().min(1).max(400).optional(),
+  url: safeUrlSchema.optional(),
+  addedBy: z.string().trim().max(80).optional(),
+  notes: z.string().trim().max(10000).optional(),
+  done: z.boolean().optional(),
+});
+
+export const dietaryCreateSchema = z.object({
+  personName: z.string().trim().min(1, 'Name is required').max(80),
+  restriction: z.string().trim().min(1, 'Restriction is required').max(240),
+});
+
+export const mealCreateSchema = z.object({
+  mealDate: z.string().trim().max(20).optional().default(''),
+  mealType: z.string().trim().max(40).optional().default('Dinner'),
+  mealLabel: z.string().trim().min(1, 'Meal slot is required').max(80),
+  dish: z.string().trim().max(200).optional().default(''),
+  leadChef: z.string().trim().max(80).optional().default(''),
+  sousChef: z.string().trim().max(600).optional().default(''),
+  cleaners: z.string().trim().max(600).optional().default(''),
+  notes: z.string().trim().max(600).optional().default(''),
+});
+
+export const mealPatchSchema = mealCreateSchema.partial();
+
+export const recipeIngredientInputSchema = z.object({
+  name: z.string().trim().min(1, 'Ingredient name is required').max(160),
+  quantity: z.number().min(0).max(100_000).nullable().optional().default(null),
+  unit: z.string().trim().max(40).optional().default(''),
+});
+
+export const recipeCreateSchema = z.object({
+  name: z.string().trim().min(1, 'Recipe name is required').max(160),
+  mealId: z.string().uuid().nullable().optional().default(null),
+  scale: z.number().positive().max(100).optional().default(1),
+  notes: z.string().trim().max(600).optional().default(''),
+  ingredients: z.array(recipeIngredientInputSchema).min(1, 'Add at least one ingredient').max(150),
+});
+
+export const recipePatchSchema = z.object({
+  name: z.string().trim().min(1).max(160).optional(),
+  mealId: z.string().uuid().nullable().optional(),
+  scale: z.number().positive().max(100).optional(),
+  notes: z.string().trim().max(600).optional(),
+});
+
+export const ingredientPatchSchema = z.object({
+  name: z.string().trim().min(1).max(160).optional(),
+  quantity: z.number().min(0).max(100_000).nullable().optional(),
+  unit: z.string().trim().max(40).optional(),
+  checked: z.boolean().optional(),
+});
+
+export const expenseCreateSchema = z
+  .object({
+    payerPersonId: z.string().uuid('Select who paid'),
+    description: z.string().trim().min(1, 'Description is required').max(240),
+    amountCents: z.number().int().min(1, 'Amount must be positive').max(100_000_000),
+    splitEveryone: z.boolean(),
+    participantIds: z.array(z.string().uuid()).max(200).optional().default([]),
+  })
+  .refine((data) => data.splitEveryone || data.participantIds.length > 0, {
+    message: 'Select Everyone or at least one individual',
+    path: ['participantIds'],
+  });
+
+export const settlementHubSchema = z.object({
+  personId: z.string().uuid(),
+});
+
+export const settlementCheckSchema = z.object({
+  fromPersonId: z.string().uuid(),
+  toPersonId: z.string().uuid(),
+  amountCents: z.number().int().min(0).max(100_000_000),
+  paid: z.boolean(),
+});

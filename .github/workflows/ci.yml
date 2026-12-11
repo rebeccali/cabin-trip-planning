@@ -1,0 +1,31 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run build
+      - run: npm test
+
+      - name: Install Playwright & Chromium for phone and tablet layout checks
+        run: npm install --no-save playwright@1.65.1 && npx playwright install --with-deps chromium
+
+      - name: Verify mobile layouts (phones, iPad mini, all nav tabs on screen)
+        run: npm run test:mobile

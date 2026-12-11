@@ -1,0 +1,17 @@
+[Unit]
+Description=Cabin group trip planner
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=YOUR_USER
+WorkingDirectory=/path/to/cabin-trip-planning
+ExecStart=/usr/bin/node --disable-warning=ExperimentalWarning /path/to/cabin-trip-planning/dist/server/server/index.js
+Environment=NODE_ENV=production
+UMask=0077
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

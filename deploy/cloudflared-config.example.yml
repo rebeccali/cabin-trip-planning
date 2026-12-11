@@ -1,0 +1,13 @@
+# Cloudflare Tunnel ingress for cabin.example.com
+#
+# If a tunnel already runs on this machine (~/.cloudflared/config.yml), add only the
+# hostname entry ABOVE the final `http_status:404` catch-all, then route DNS:
+#   cloudflared tunnel route dns <YOUR_TUNNEL_UUID> cabin.example.com
+
+tunnel: YOUR_TUNNEL_UUID
+credentials-file: /path/to/.cloudflared/YOUR_TUNNEL_UUID.json
+
+ingress:
+  - hostname: cabin.example.com
+    service: http://127.0.0.1:3847
+  - service: http_status:404
