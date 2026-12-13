@@ -6,6 +6,7 @@ import { TripPage, type TripTab } from './pages/TripPage';
 
 const VALID_TABS = new Set<TripTab>([
   'stays',
+  'flights',
   'details',
   'carpool',
   'activities',

@@ -50,7 +50,26 @@ const tripPasswordSchema = z
   .max(128)
   .refine((v) => v === '' || v.length >= 10, 'Password must be at least 10 characters, or empty for no password');
 
+const localDateTime = z.string().regex(/^\d{4}-\d{2}-\d{2}T([01]\d|2[0-3]):[0-5]\d$/)
+  .refine((value) => z.string().date().safeParse(value.slice(0, 10)).success, 'Invalid date');
+
+export const flightSchema = z.object({
+  direction: z.enum(['there', 'back']),
+  origin: z.string().trim().min(1).max(100),
+  destination: z.string().trim().min(1).max(100),
+  flightNumber: z.string().trim().max(80).default(''),
+  departure: localDateTime,
+  arrival: localDateTime.or(z.literal('')).default(''),
+  fare: z.string().trim().max(50).default(''),
+  url: safeUrlSchema.default(''),
+  notes: z.string().trim().max(2000).default(''),
+  passengerIds: z.array(z.string().uuid()).max(500).default([]),
+});
+
+export const flightSelectionSchema = z.object({ selected: z.boolean() });
+
 export const createTripSchema = z.object({
+  flightsEnabled: z.boolean().default(false),
   slug: slugSchema,
   title: z.string().trim().min(1, 'Title is required').max(120),
   password: tripPasswordSchema.optional().default(''),
@@ -58,6 +77,8 @@ export const createTripSchema = z.object({
 });
 
 export const updateTripAdminSchema = z.object({
+  flightsEnabled: z.boolean().optional(),
+  flightsFinalized: z.boolean().optional(),
   title: z.string().trim().min(1).max(120).optional(),
   password: tripPasswordSchema.optional(),
   originCity: z.string().trim().max(120).optional(),

@@ -10,6 +10,7 @@ import {
   Home,
   Lock,
   MapPin,
+  Plane,
   Settings2,
   Receipt,
   Trees,
@@ -23,6 +24,7 @@ import { formatDateRange } from '../lib/format';
 import { ActivitiesTab } from '../components/ActivitiesTab';
 import { BedsTab } from '../components/BedsTab';
 import { SiteUpdateButton } from '../components/SiteUpdateButton';
+import { FlightsTab, FlightList } from '../components/FlightsTab';
 import { CarpoolTab } from '../components/CarpoolTab';
 import { DetailsTab } from '../components/DetailsTab';
 import { ExpensesTab } from '../components/ExpensesTab';
@@ -31,6 +33,7 @@ import { PackingTab, packingItemCount } from '../components/PackingTab';
 import { StaysTab } from '../components/StaysTab';
 
 export type TripTab =
+  | 'flights'
   | 'stays'
   | 'details'
   | 'carpool'
@@ -256,7 +259,11 @@ export function TripPage({ slug, activeTab, navigate }: TripPageProps) {
 
   const chosenStay = state.stays.find((s) => s.id === state.trip.chosenStayId) ?? null;
 
-  const requestedTab = activeTab === 'beds' && !state.trip.bedsEnabled ? null : activeTab;
+  const planning = state.trip.flightsEnabled && !state.trip.flightsFinalized;
+  const selected = state.flights.filter(f => f.selected);
+  const requestedTab = activeTab === 'flights' && !planning
+    ? 'carpool'
+    : activeTab === 'beds' && !state.trip.bedsEnabled ? null : activeTab;
   const resolvedTab: TripTab =
     chosenStay && (requestedTab === null || requestedTab === 'stays')
       ? 'details'
@@ -272,6 +279,9 @@ export function TripPage({ slug, activeTab, navigate }: TripPageProps) {
     ...(!chosenStay
       ? [{ id: 'stays' as const, label: 'Stays', icon: Home, badge: state.stays.length }]
       : []),
+    ...(planning
+      ? [{ id: 'flights' as const, label: 'Flights', icon: Plane, badge: state.flights.length }]
+      : []),
     {
       id: 'details',
       label: 'Details & Crew',
@@ -281,8 +291,8 @@ export function TripPage({ slug, activeTab, navigate }: TripPageProps) {
     },
     {
       id: 'carpool',
-      label: 'Carpooling',
-      shortLabel: 'Carpool',
+      label: selected.length ? 'Transport' : 'Carpooling',
+      shortLabel: selected.length ? 'Transport' : 'Carpool',
       icon: Car,
       badge: Math.max(
         state.carpools.filter((c) => c.direction === 'there').length,
@@ -428,7 +438,7 @@ export function TripPage({ slug, activeTab, navigate }: TripPageProps) {
 
           {/* Phones and tablets: one row of icon-over-label tabs so every tab is visible. */}
           <nav
-            className="grid lg:flex items-center lg:gap-1 lg:overflow-x-auto -mb-px"
+            className="grid lg:flex items-center lg:gap-1 lg:flex-wrap -mb-px"
             style={{
               // Up to 7 tabs fit one row on a 375px phone; more wrap into even rows.
               gridTemplateColumns: `repeat(${tabs.length > 7 ? Math.ceil(tabs.length / 2) : tabs.length}, minmax(0, 1fr))`,
@@ -442,7 +452,7 @@ export function TripPage({ slug, activeTab, navigate }: TripPageProps) {
                   key={tab.id}
                   type="button"
                   onClick={() => navigate(`/${slug}/${tab.id}`)}
-                  className={`flex flex-col lg:flex-row items-center gap-1 lg:gap-2 px-1 lg:px-3.5 py-2 lg:py-2.5 text-[11px] lg:text-sm font-medium border-b-2 whitespace-nowrap transition-colors cursor-pointer ${
+                  className={`flex flex-col lg:flex-row items-center gap-1 lg:gap-2 px-1 lg:px-2 py-2 lg:py-2.5 text-[11px] lg:text-sm font-medium border-b-2 whitespace-nowrap transition-colors cursor-pointer ${
                     isActive
                       ? 'border-[var(--c-accent)] text-[var(--c-ink)]'
                       : 'border-transparent text-[#6B7770] hover:text-[var(--c-ink)] hover:border-[var(--c-border)]'
@@ -476,7 +486,18 @@ export function TripPage({ slug, activeTab, navigate }: TripPageProps) {
         {resolvedTab === 'details' && (
           <DetailsTab state={state} onRefresh={refreshState} navigate={navigate} />
         )}
-        {resolvedTab === 'carpool' && <CarpoolTab state={state} onRefresh={refreshState} />}
+        {resolvedTab === 'flights' && <FlightsTab state={state} onRefresh={refreshState} />}
+        {resolvedTab === 'carpool' && (
+          <>
+            {selected.length > 0 && (
+              <section className="mb-8 space-y-4">
+                <h2 className="text-2xl font-semibold text-[var(--c-ink)]">Selected flights</h2>
+                <FlightList flights={selected} people={state.people} />
+              </section>
+            )}
+            <CarpoolTab state={state} onRefresh={refreshState} />
+          </>
+        )}
         {resolvedTab === 'activities' && <ActivitiesTab state={state} onRefresh={refreshState} />}
         {resolvedTab === 'meals' && <MealsTab state={state} onRefresh={refreshState} />}
         {resolvedTab === 'packing' && <PackingTab state={state} onRefresh={refreshState} />}

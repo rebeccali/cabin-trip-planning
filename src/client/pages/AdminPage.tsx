@@ -73,6 +73,23 @@ export function AdminPage({ navigate }: AdminPageProps) {
   const [slugSuffix, setSlugSuffix] = useState(() => randomSlugSuffix());
   const [slug, setSlug] = useState(() => buildSlug('', slugSuffix));
   const [slugTouched, setSlugTouched] = useState(false);
+  const [flightsEnabled, setFlightsEnabled] = useState(false);
+  const [savingFlights, setSavingFlights] = useState<string | null>(null);
+
+  async function toggleFlights(trip: TripSummary, key: 'flightsEnabled' | 'flightsFinalized') {
+    setSavingFlights(trip.id);
+    setError(null);
+    const change = { [key]: !trip[key] };
+    try {
+      await api.updateTripAdmin(trip.id, change);
+      setTrips(current => current.map(t => t.id === trip.id ? { ...t, ...change } : t));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not update flight settings');
+    } finally {
+      setSavingFlights(null);
+    }
+  }
+
   const [originCity, setOriginCity] = useState('');
   const [requirePassword, setRequirePassword] = useState(true);
   const [password, setPassword] = useState(() => generatePassphrase());
@@ -120,6 +137,7 @@ export function AdminPage({ navigate }: AdminPageProps) {
         title: title.trim(),
         slug: slug.trim().toLowerCase(),
         password: requirePassword ? password : '',
+        flightsEnabled,
         originCity: originCity.trim(),
       });
       const nextSuffix = randomSlugSuffix();
@@ -128,6 +146,7 @@ export function AdminPage({ navigate }: AdminPageProps) {
       setSlug(buildSlug('', nextSuffix));
       setSlugTouched(false);
       setRequirePassword(true);
+      setFlightsEnabled(false);
       setOriginCity('');
       setPassword(generatePassphrase());
       setShowCreate(false);
@@ -169,7 +188,7 @@ export function AdminPage({ navigate }: AdminPageProps) {
 
   const handleDeleteTrip = async (trip: TripSummary) => {
     const confirmed = window.confirm(
-      `Delete "${trip.title}" (/${trip.slug}) and all of its stays, meals, activities, and expenses? This cannot be undone.`,
+      `Delete "${trip.title}" (/${trip.slug}) and all of its flights, stays, meals, activities, and expenses? This cannot be undone.`,
     );
     if (!confirmed) return;
     try {
@@ -365,6 +384,12 @@ export function AdminPage({ navigate }: AdminPageProps) {
                 />
               </div>
 
+              <label className="flex items-center gap-2 text-sm text-[#234F3E]">
+                <input type="checkbox" checked={flightsEnabled} className="accent-[#234F3E]"
+                  onChange={e => setFlightsEnabled(e.target.checked)} />
+                Enable flight planning
+              </label>
+
               <div>
                 <label className="flex items-center gap-2 text-xs font-medium text-[#57645C] mb-1">
                   <input
@@ -493,6 +518,23 @@ export function AdminPage({ navigate }: AdminPageProps) {
                       </span>
                     </div>
                   </div>
+
+                  <fieldset disabled={savingFlights !== null} className="space-y-2 text-xs text-[#234F3E]">
+                    <label className="flex items-center gap-2 cursor-pointer">
+                      <input type="checkbox" className="accent-[#234F3E]" checked={trip.flightsEnabled}
+                        onChange={() => toggleFlights(trip, 'flightsEnabled')} />
+                      Enable flight planning
+                    </label>
+                    {trip.flightsEnabled && (
+                      <label className="flex items-start gap-2 cursor-pointer">
+                        <input type="checkbox" className="mt-0.5 accent-[#234F3E]" checked={trip.flightsFinalized}
+                          onChange={() => toggleFlights(trip, 'flightsFinalized')} />
+                        <span>Flights selected
+                          <span className="block text-[#57645C]">Hide the Flights tab and keep selected flights in Transport. Uncheck to edit.</span>
+                        </span>
+                      </label>
+                    )}
+                  </fieldset>
 
                   <div className="pt-3 border-t border-[#EFEAE0] space-y-2.5">
                     <div className="flex items-center justify-between gap-2 text-xs">

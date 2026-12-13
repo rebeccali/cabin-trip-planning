@@ -1,6 +1,8 @@
 import type { SiteUpdateStatus } from '../../server/self-update.js';
 import type {
   AuthMeResponse,
+  FlightInput,
+  FlightSettings,
   CarDirection,
   CarRider,
   StayExtractionResult,
@@ -56,14 +58,14 @@ export const api = {
 
   // Admin
   listTrips: () => request<{ trips: TripSummary[] }>('/api/admin/trips'),
-  createTrip: (payload: { slug: string; title: string; password: string; originCity: string }) =>
+  createTrip: (payload: { slug: string; title: string; password: string; originCity: string; flightsEnabled: boolean }) =>
     request<{ id: string; slug: string }>('/api/admin/trips', {
       method: 'POST',
       body: JSON.stringify(payload),
     }),
   updateTripAdmin: (
     id: string,
-    payload: { title?: string; password?: string; originCity?: string },
+    payload: Partial<FlightSettings> & { title?: string; password?: string; originCity?: string },
   ) =>
     request<{ ok: true }>(`/api/admin/trips/${encodeURIComponent(id)}`, {
       method: 'PATCH',
@@ -92,6 +94,17 @@ export const api = {
       method: 'PATCH',
       body: JSON.stringify(payload),
     }),
+
+  saveFlight: (slug: string, flight: FlightInput, id?: string) =>
+    request<{ id: string }>(`/api/trips/${slug}/flights${id ? '/' + id : ''}`, {
+      method: id ? 'PUT' : 'POST', body: JSON.stringify(flight),
+    }),
+  selectFlight: (slug: string, id: string, selected: boolean) =>
+    request(`/api/trips/${slug}/flights/${id}`, {
+      method: 'PATCH', body: JSON.stringify({ selected }),
+    }),
+  deleteFlight: (slug: string, id: string) =>
+    request(`/api/trips/${slug}/flights/${id}`, { method: 'DELETE' }),
 
   // Stays
   createStay: (slug: string, payload: Record<string, unknown>) =>

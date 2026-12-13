@@ -54,6 +54,7 @@ async function seedDemoTrip(baseUrl) {
 
   await post('/api/admin/trips', {
     slug: 'mobile-ci',
+    flightsEnabled: true,
     title: 'Tahoe Cabin Weekend 2027',
     password: 'pine-mobile-27',
     originCity: 'San Francisco, CA',
@@ -100,7 +101,7 @@ async function seedDemoTrip(baseUrl) {
       packingShared:
         '# Kitchen\nCast iron pan - Alice\nCoffee grinder (https://example.com/a-very-long-product-link-that-should-wrap-nicely-on-phones)\n# Fun\nBluetooth speaker - Bob',
       packingIndividual: 'Warm layers\nSwimsuit for the hot tub\nHeadlamp',
-      // Beds on too, so the Stays view checks the 8-tab nav (two rows on phones).
+      // Beds on too, so the Stays view checks the 9-tab nav (two rows on phones).
       bedsEnabled: true,
       beds: {
         columns: ['Bed', 'Room', 'Who', 'Notes'],
@@ -230,6 +231,7 @@ async function main() {
 
       const routesBeforeChoose = ['/', '/mobile-ci/stays'];
       const routesAfterChoose = [
+        '/mobile-ci/flights',
         '/mobile-ci/details',
         '/mobile-ci/carpool',
         '/mobile-ci/activities',
@@ -259,6 +261,31 @@ async function main() {
 
       for (const route of routesAfterChoose) {
         await verifyRoute(page, baseUrl, route, device);
+      }
+
+      await page.goto(`${baseUrl}/mobile-ci/flights`);
+      await page.getByRole('button', { name: 'Add flight' }).click();
+      const dialog = page.getByRole('dialog');
+      await dialog.getByLabel('From').fill('JFK');
+      await dialog.getByLabel('To', { exact: true }).fill('RNO');
+      await dialog.getByLabel('Departure (local)').fill('2027-01-15T09:30');
+      await dialog.getByLabel('Alice').check();
+      assert.ok(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth + 1));
+      await dialog.getByRole('button', { name: 'Save flight' }).click();
+      await page.getByRole('button', { name: 'Select flight', exact: true }).click();
+      await page.locator('header nav button').filter({ hasText: 'Transport' }).click();
+      const itinerary = page.locator('article').filter({ hasText: 'Alice' });
+      await itinerary.first().waitFor();
+      if (device === DEVICES.at(-1)) {
+        const admin = await context.newPage();
+        await admin.goto(`${baseUrl}/admin`);
+        const finalized = admin.getByRole('checkbox', { name: /Flights selected/ });
+        await finalized.click();
+        const tab = page.locator('header nav button').filter({ hasText: 'Flights' });
+        await tab.waitFor({ state: 'detached', timeout: 5000 });
+        await itinerary.first().waitFor();
+        await finalized.click();
+        await tab.waitFor({ timeout: 5000 });
       }
 
       assert.deepEqual(errors, [], `${device.name} had runtime errors: ${errors.join('; ')}`);

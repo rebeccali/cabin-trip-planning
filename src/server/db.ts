@@ -24,6 +24,28 @@ CREATE TABLE IF NOT EXISTS trips (
   updated_at TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS flights (
+  id TEXT PRIMARY KEY,
+  trip_id TEXT NOT NULL REFERENCES trips(id) ON DELETE CASCADE,
+  direction TEXT NOT NULL,
+  origin TEXT NOT NULL,
+  destination TEXT NOT NULL,
+  flight_number TEXT NOT NULL,
+  departure TEXT NOT NULL,
+  arrival TEXT NOT NULL,
+  fare TEXT NOT NULL,
+  url TEXT NOT NULL,
+  notes TEXT NOT NULL,
+  selected INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS idx_flights_trip ON flights(trip_id);
+
+CREATE TABLE IF NOT EXISTS flight_passengers (
+  flight_id TEXT NOT NULL REFERENCES flights(id) ON DELETE CASCADE,
+  person_id TEXT NOT NULL REFERENCES people(id) ON DELETE CASCADE,
+  PRIMARY KEY (flight_id, person_id)
+);
+
 CREATE TABLE IF NOT EXISTS stays (
   id TEXT PRIMARY KEY,
   trip_id TEXT NOT NULL REFERENCES trips(id) ON DELETE CASCADE,
@@ -218,6 +240,8 @@ export function openDatabase(dbPath: string): DatabaseSync {
   ensureColumn(db, 'carpools', 'direction', "TEXT NOT NULL DEFAULT 'there'");
   ensureColumn(db, 'carpools', 'name', "TEXT NOT NULL DEFAULT ''");
   ensureColumn(db, 'carpools', 'riders_json', 'TEXT');
+  ensureColumn(db, 'trips', 'flights_enabled', 'INTEGER NOT NULL DEFAULT 0');
+  ensureColumn(db, 'trips', 'flights_finalized', 'INTEGER NOT NULL DEFAULT 0');
   ensureColumn(db, 'trips', 'beds_enabled', 'INTEGER NOT NULL DEFAULT 0');
   ensureColumn(db, 'trips', 'beds_json', "TEXT NOT NULL DEFAULT ''");
   migrateLegacyCarpools(db);
