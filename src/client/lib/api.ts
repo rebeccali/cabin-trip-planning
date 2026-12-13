@@ -2,6 +2,7 @@ import type { SiteUpdateStatus } from '../../server/self-update.js';
 import type {
   AuthMeResponse,
   FlightInput,
+  FlightSuggestion,
   FlightSettings,
   CarDirection,
   CarRider,
@@ -95,6 +96,10 @@ export const api = {
       body: JSON.stringify(payload),
     }),
 
+  extractFlight: (slug: string, url: string, direction: FlightInput['direction']) =>
+    request<{ extracted: FlightSuggestion }>(`/api/trips/${slug}/flights/extract`, {
+      method: 'POST', body: JSON.stringify({ url, direction }),
+    }),
   saveFlight: (slug: string, flight: FlightInput, id?: string) =>
     request<{ id: string }>(`/api/trips/${slug}/flights${id ? '/' + id : ''}`, {
       method: id ? 'PUT' : 'POST', body: JSON.stringify(flight),

@@ -26,6 +26,7 @@ import {
   settlementHubSchema,
   flightSchema,
   flightSelectionSchema,
+  safeUrlSchema,
   stayExtractRequestSchema,
   stayInputSchema,
   stayPatchSchema,
@@ -57,8 +58,9 @@ import type { AppConfig } from '../config.js';
 import { verifyPassword } from '../crypto.js';
 import { withTransaction } from '../db.js';
 import type { TripEventBus } from '../events.js';
-import { extractStayWithGemini } from '../gemini.js';
 import { fetchListingPreviewImage } from '../listing-image.js';
+import { extractListing } from '../stay-link.js';
+import { extractFlight } from '../flight-link.js';
 import { grantTripAccess, hasTripAccess } from '../middleware/auth.js';
 import { getClientIp } from '../middleware/security.js';
 import { RateLimiter } from '../rate-limit.js';
@@ -502,6 +504,35 @@ export function createTripRoutes(
     return c.json({ ok: true });
   });
 
+  function limitExtraction(c: Context, tripId: string) {
+    const rate = aiLimiter.check(`${getClientIp(c.req.raw.headers)}:${tripId}`);
+    if (!rate.allowed) {
+      c.header('Retry-After', String(rate.retryAfterSec));
+      return c.json({ error: `Assistant rate limit reached. Try again in ${rate.retryAfterSec}s.` }, 429);
+    }
+  }
+
+  router.post('/:slug/flights/extract', async (c) => {
+    const auth = await requireTripAuth(c);
+    if (!auth.ok) return auth.response;
+    if (!auth.trip.flights_enabled || auth.trip.flights_finalized) {
+      return c.json({ error: 'Flight planning is closed' }, 409);
+    }
+    const limited = limitExtraction(c, auth.trip.id);
+    if (limited) return limited;
+    const parsed = z.object({
+      url: safeUrlSchema.refine(value => {
+        if (!URL.canParse(value)) return false;
+        const url = new URL(value);
+        return !url.username && !url.password;
+      }),
+      direction: flightSchema.shape.direction,
+    }).safeParse(await c.req.json().catch(() => null));
+    if (!parsed.success) return c.json({ error: 'Paste a public flight link first.' }, 400);
+    const extracted = await extractFlight(config, new URL(parsed.data.url), parsed.data.direction);
+    return c.json({ extracted });
+  });
+
   // Each option has an independent selection so travelers can mix routes and legs.
   router.on(['POST', 'PUT', 'PATCH', 'DELETE'], '/:slug/flights/:flightId?', async (c) => {
     const auth = await requireTripAuth(c);
@@ -701,23 +732,8 @@ export function createTripRoutes(
     const auth = await requireTripAuth(c);
     if (!auth.ok) return auth.response;
 
-    if (!config.geminiApiKey) {
-      return c.json(
-        { error: 'Gemini assistant is not configured. Set GEMINI_API_KEY in .env on the server.' },
-        503,
-      );
-    }
-
-    const ip = getClientIp(c.req.raw.headers);
-    const rate = aiLimiter.check(`${ip}:${auth.trip.id}`);
-    if (!rate.allowed) {
-      c.header('Retry-After', String(rate.retryAfterSec));
-      return c.json(
-        { error: `Assistant rate limit reached. Try again in ${rate.retryAfterSec}s.` },
-        429,
-      );
-    }
-
+    const limited = limitExtraction(c, auth.trip.id);
+    if (limited) return limited;
     const raw = await c.req.json().catch(() => null);
     const parsed = stayExtractRequestSchema.safeParse(raw);
     if (!parsed.success) {
@@ -726,7 +742,7 @@ export function createTripRoutes(
 
     const originCity = parsed.data.originCity ?? auth.trip.origin_city;
     try {
-      const extracted = await extractStayWithGemini(config, parsed.data.rawInput, originCity);
+      const extracted = await extractListing(config, parsed.data.rawInput, originCity);
       return c.json({ extracted });
     } catch (err) {
       console.error('[gemini]', err);

@@ -207,7 +207,7 @@ export function StaysTab({ state, onRefresh, navigate }: StaysTabProps) {
 
   const handleAskGemini = async () => {
     if (aiInput.trim().length < 3) {
-      setError('Paste an Airbnb URL, listing text, or notes first.');
+      setError('Paste an Airbnb or Vrbo URL, listing text, or notes first.');
       return;
     }
     setError(null);
@@ -352,11 +352,11 @@ export function StaysTab({ state, onRefresh, navigate }: StaysTabProps) {
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2 text-xs font-semibold text-[var(--c-accent)]">
                   <Sparkles className="w-4 h-4 text-[var(--c-accent)]" />
-                  <span>Gemini Assistant</span>
+                  <span>Listing autofill</span>
                 </div>
                 {!state.geminiConfigured && (
                   <span className="text-[11px] text-amber-800 bg-amber-100/80 px-2 py-0.5 rounded-full">
-                    Set GEMINI_API_KEY in .env
+                    Link details only
                   </span>
                 )}
               </div>
@@ -364,18 +364,18 @@ export function StaysTab({ state, onRefresh, navigate }: StaysTabProps) {
                 rows={3}
                 value={aiInput}
                 onChange={(e) => setAiInput(e.target.value)}
-                placeholder="Paste Airbnb URL or listing notes..."
+                placeholder="Paste an Airbnb or Vrbo link. Include a quote if available, e.g. $1,200 total."
                 className="w-full rounded-xl border border-[#CBDAD1] bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[var(--c-accent)]/25"
               />
               <div className="flex justify-end">
                 <button
                   type="button"
-                  disabled={extracting || !state.geminiConfigured}
+                  disabled={extracting || !aiInput.trim()}
                   onClick={handleAskGemini}
                   className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--c-accent)] hover:bg-[var(--c-accent-hover)] disabled:opacity-50 text-white text-xs font-medium px-3.5 py-2 transition-colors cursor-pointer"
                 >
                   <Sparkles className="w-3.5 h-3.5" />
-                  {extracting ? 'Extracting...' : 'Pre-fill with Gemini'}
+                  {extracting ? 'Extracting...' : 'Autofill stay'}
                 </button>
               </div>
               {form.aiSummary && (
@@ -417,7 +417,7 @@ export function StaysTab({ state, onRefresh, navigate }: StaysTabProps) {
 
                 <div className="sm:col-span-4">
                   <label className="block text-xs font-medium text-[#57645C] mb-1">
-                    Cover Photo URL (optional — auto-fetched for Airbnb/VRBO links)
+                    Cover photo URL (optional)
                   </label>
                   <input
                     type="url"
@@ -426,6 +426,11 @@ export function StaysTab({ state, onRefresh, navigate }: StaysTabProps) {
                     placeholder="https://..."
                     className="w-full rounded-xl border border-[#DCD4C6] bg-[var(--c-bg)] px-3 py-2 text-sm focus:outline-none focus:border-[var(--c-accent)]"
                   />
+                  {form.imageUrl && (
+                    <img key={form.imageUrl} src={form.imageUrl} alt="Listing cover preview"
+                      referrerPolicy="no-referrer" onError={e => { e.currentTarget.hidden = true; }}
+                      className="mt-2 rounded-xl w-48 max-w-full aspect-video object-cover" />
+                  )}
                 </div>
 
                 <div>

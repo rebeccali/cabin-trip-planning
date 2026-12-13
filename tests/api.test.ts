@@ -555,8 +555,16 @@ it('keeps independent flights and crew tags through finalizing, disabling and re
     const state = (): Promise<TripState> => request('trips/ski/state', 'GET');
     const option = { direction: 'there', origin: 'JFK', destination: 'DEN', departure: '2027-01-02T10:30' };
     assert.equal((await state()).trip.flightsEnabled, false);
+    const extract = flights + '/extract';
+    const link = { url: 'https://example.org/?from=JFK&to=DEN&date=2027-01-02', direction: 'there' };
+    await request(extract, 'POST', link, 409);
     await request(flights, 'POST', option, 409);
     await request(settings, 'PATCH', { flightsEnabled: true });
+    await request(extract, 'POST', { ...link, url: 'javascript:alert(1)' }, 400);
+    assert.deepEqual((await request(extract, 'POST', link)).extracted, {
+      origin: 'JFK', destination: 'DEN', departureDate: '2027-01-02',
+    });
+    assert.deepEqual((await state()).flights, []);
     await request(settings, 'PATCH', { flightsFinalized: true }, 400);
     const alice = await request('trips/ski/people', 'POST', { name: 'Alice' }, 201);
     const bob = await request('trips/ski/people', 'POST', { name: 'Bob' }, 201);
@@ -575,6 +583,7 @@ it('keeps independent flights and crew tags through finalizing, disabling and re
     }
     await request(flights + '/' + out.id, 'PUT', { ...option, passengerIds: [bob.id] });
     await request(settings, 'PATCH', { flightsFinalized: true });
+    await request(extract, 'POST', link, 409);
     const chosen = (await state()).flights;
     assert.deepEqual(chosen.map(f => f.id), [out.id, home.id]);
     assert.deepEqual(chosen[0]?.passengerIds, [bob.id]);

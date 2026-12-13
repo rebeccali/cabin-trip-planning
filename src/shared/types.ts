@@ -5,6 +5,17 @@ export type SettlementMode = 'min_tx' | 'hub';
 export type TriStateBool = boolean | null;
 
 export type FlightInput = import('zod').infer<typeof import('./schemas.js').flightSchema>;
+export interface FlightSuggestion {
+  origin?: string;
+  destination?: string;
+  departureDate?: string;
+  departureTime?: string;
+  arrivalDate?: string;
+  arrivalTime?: string;
+  flightNumber?: string;
+  fare?: string;
+}
+
 export interface Flight extends FlightInput {
   id: string;
   selected: boolean;

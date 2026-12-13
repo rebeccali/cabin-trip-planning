@@ -263,15 +263,37 @@ async function main() {
         await verifyRoute(page, baseUrl, route, device);
       }
 
+      // Check the wide table as well as its stacked phone layout.
+      if (device === DEVICES.at(-1)) {
+        await page.setViewportSize({ width: 1280, height: 900 });
+        await verifyRoute(page, baseUrl, '/mobile-ci/flights', device);
+        await page.getByRole('button', { name: 'Add flight' }).click();
+        const form = page.getByRole('form', { name: 'New flight' });
+        assert.ok(await form.evaluate(el => el.getBoundingClientRect().right <= innerWidth));
+        await page.setViewportSize({ width: device.width, height: device.height });
+      }
       await page.goto(`${baseUrl}/mobile-ci/flights`);
       await page.getByRole('button', { name: 'Add flight' }).click();
-      const dialog = page.getByRole('dialog');
-      await dialog.getByLabel('From').fill('JFK');
-      await dialog.getByLabel('To', { exact: true }).fill('RNO');
-      await dialog.getByLabel('Departure (local)').fill('2027-01-15T09:30');
-      await dialog.getByLabel('Alice').check();
-      assert.ok(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth + 1));
-      await dialog.getByRole('button', { name: 'Save flight' }).click();
+      const row = page.getByRole('table', { name: 'Flight options' }).getByRole('form', { name: 'New flight' });
+      assert.equal(await page.getByRole('dialog').count(), 0);
+      await row.getByLabel('Paste flight link').fill(
+        'https://example.org/flights?from=JFK&to=RNO&departure=2027-01-15T09:30&fare=USD299&flightNumber=AA123',
+      );
+      await row.getByLabel('Fare').fill('$245');
+      await row.getByLabel('Alice').check();
+      await row.getByRole('button', { name: 'Autofill from link' }).click();
+      await row.getByRole('status').waitFor({ timeout: 5000 });
+      assert.equal(await row.getByLabel('From').inputValue(), 'JFK');
+      assert.equal(await row.getByLabel('To', { exact: true }).inputValue(), 'RNO');
+      assert.equal(await row.getByLabel('Departure date').inputValue(), '2027-01-15');
+      assert.equal(await row.getByLabel('Departure time').inputValue(), '09:30');
+      assert.equal(await row.getByLabel('Fare').inputValue(), '$245');
+      assert.ok(await row.evaluate(el => el.scrollWidth <= el.clientWidth + 1));
+      await row.getByRole('button', { name: 'Save flight' }).click();
+      await page.getByRole('button', { name: 'Edit', exact: true }).first().click();
+      const edit = page.getByRole('form', { name: 'Edit flight' });
+      assert.ok(await edit.getByLabel('Alice').isChecked());
+      await edit.getByRole('button', { name: 'Cancel' }).click();
       await page.getByRole('button', { name: 'Select flight', exact: true }).click();
       await page.locator('header nav button').filter({ hasText: 'Transport' }).click();
       const itinerary = page.locator('article').filter({ hasText: 'Alice' });
