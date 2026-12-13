@@ -1,3 +1,4 @@
+import { googleBooking, googleSegments } from './google-flights.js';
 import { z } from 'zod';
 import type { FlightInput, FlightSuggestion } from '../shared/types.js';
 import type { AppConfig } from './config.js';
@@ -14,6 +15,9 @@ const fields = {
   departureTime: time,
   arrivalTime: time,
   flightNumber: z.string().trim().min(1).max(80),
+  airlines: z.string().trim().min(1).max(200),
+  stops: z.string().trim().min(1).max(120),
+  duration: z.string().trim().min(1).max(40),
   fare: z.string().trim().min(1).max(50),
 };
 function valid(value: unknown): FlightSuggestion {
@@ -49,27 +53,7 @@ export function flightLinkFields(url: URL, direction: FlightInput['direction']):
   // Google Flights embeds selected segments in its base64url tfs parameter.
   // Match only explicitly encoded segments, never guess from the list of results.
   if (/(^|\.)google\.com$/.test(url.hostname) && query.has('tfs')) {
-    const bytes = Buffer.from(query.get('tfs')!, 'base64url').toString('latin1');
-    const segments = [
-      ...bytes.matchAll(
-        /\x0a\x03([A-Z]{3})\x12\x0a(\d{4}-\d\d-\d\d)\x1a\x03([A-Z]{3})\x2a\x02([A-Z0-9]{2})\x32[\x01-\x05](\d{1,5})/g,
-      ),
-    ];
-    const segment =
-      segments.length === 1
-        ? segments[0]
-        : segments.length === 2 &&
-            segments[0]?.[1] === segments[1]?.[3] &&
-            segments[0]?.[3] === segments[1]?.[1]
-          ? segments[direction === 'there' ? 0 : 1]
-          : null;
-    if (segment)
-      return valid({
-        origin: segment[1],
-        departureDate: segment[2],
-        destination: segment[3],
-        flightNumber: segment[4] + ' ' + segment[5],
-      });
+    return valid(googleSegments(query.get('tfs')!, direction));
   }
   return valid({
     origin: from,
@@ -80,22 +64,53 @@ export function flightLinkFields(url: URL, direction: FlightInput['direction']):
     arrivalTime: arrivalTime || get('arrivaltime'),
     flightNumber: get('flightnumber', 'flight_number', 'flight'),
     fare: get('fare'),
+    airlines: get('airlines', 'airline'),
+    stops: get('via', 'stops'),
+    duration: get('duration'),
   });
 }
+
+// Marketing carriers for common flight codes when the page has no preview.
+const carriers: Record<string, string> = {
+  AA: 'American Airlines',
+  AC: 'Air Canada',
+  AS: 'Alaska Airlines',
+  BA: 'British Airways',
+  DL: 'Delta',
+  FJ: 'Fiji Airways',
+  HA: 'Hawaiian Airlines',
+  JQ: 'Jetstar',
+  NZ: 'Air New Zealand',
+  QF: 'Qantas',
+  SQ: 'Singapore Airlines',
+  UA: 'United',
+  WN: 'Southwest',
+};
 
 export async function extractFlight(
   config: AppConfig,
   url: URL,
   direction: FlightInput['direction'],
+  details = '',
 ) {
-  const embedded = flightLinkFields(url, direction);
+  const booking = await googleBooking(url);
+  const embedded = flightLinkFields(booking.url, direction);
+  if (embedded.flightNumber && !embedded.airlines) {
+    const names = embedded.flightNumber.split(' + ').map((n) => carriers[n.slice(0, 2)]);
+    if (names.every(Boolean)) embedded.airlines = [...new Set(names)].join(' + ');
+  }
+  Object.assign(
+    embedded,
+    valid({ airlines: booking.airlines }),
+    copiedFlightDetails(details, embedded.departureDate),
+  );
   if (
     !config.geminiApiKey ||
     (embedded.departureTime && embedded.arrivalTime && embedded.flightNumber && embedded.fare)
   )
     return embedded;
   try {
-    const page = valid(await readFlightPage(config, url.href, direction));
+    const page = valid(await readFlightPage(config, booking.url.href, direction));
     for (const key of ['origin', 'destination', 'departureDate', 'flightNumber'] as const) {
       if (
         page[key] &&
@@ -109,4 +124,48 @@ export async function extractFlight(
   } catch {
     return embedded;
   }
+}
+
+// Copied quotes stay local to the app. Use explicit local dates or the
+// displayed +N day offset, never subtract airport-local times for duration.
+export function copiedFlightDetails(text: string, departureDate?: string): FlightSuggestion {
+  const result: FlightSuggestion = {};
+  const fare = text.match(/(?:[A-Z]{2,3}\s*)?\$\s*\d[\d,]*(?:\.\d\d)?/);
+  if (fare) result.fare = fare[0].replace(/,$/, '');
+  const duration = text.match(
+    /\b(\d{1,3})\s*h(?:ours?|rs?)?\s*(?:([0-5]?\d)\s*m(?:in(?:ute)?s?)?)?\b/i,
+  );
+  if (duration)
+    result.duration = duration[1] + ' hr' + (duration[2] ? ' ' + duration[2] + ' min' : '');
+  const times = [
+    ...text.matchAll(/\b(1[0-2]|0?[1-9]):([0-5]\d)\s*([ap])\.?m\.?(?:\s*\+([1-3]))?/gi),
+  ];
+  if (times.length === 2) {
+    const clock = (m: RegExpMatchArray) =>
+      String((Number(m[1]) % 12) + (m[3]!.toLowerCase() === 'p' ? 12 : 0)).padStart(2, '0') +
+      ':' +
+      m[2];
+    result.departureTime = clock(times[0]!);
+    result.arrivalTime = clock(times[1]!);
+    if (departureDate) {
+      const days = [
+        ...text.matchAll(
+          /\b(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\s+(\d{1,2})\b/gi,
+        ),
+      ];
+      const start = new Date(departureDate + 'T00:00Z');
+      const end = new Date(start);
+      if (times[1]![4]) end.setUTCDate(end.getUTCDate() + Number(times[1]![4]));
+      else if (days.length === 2) {
+        const month =
+          'janfebmaraprmayjunjulaugsepoctnovdec'.indexOf(days[1]![1]!.toLowerCase()) / 3;
+        end.setUTCMonth(month, Number(days[1]![2]));
+        if (start.getUTCMonth() === 11 && month === 0)
+          end.setUTCFullYear(start.getUTCFullYear() + 1);
+      } else return valid(result);
+      if (Math.abs(end.getTime() - start.getTime()) <= 4 * 86400000)
+        result.arrivalDate = end.toISOString().slice(0, 10);
+    }
+  }
+  return valid(result);
 }

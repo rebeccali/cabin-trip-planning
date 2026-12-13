@@ -279,6 +279,8 @@ async function main() {
       await row.getByLabel('Paste flight link').fill(
         'https://example.org/flights?from=JFK&to=RNO&departure=2027-01-15T09:30&fare=USD299&flightNumber=AA123',
       );
+      await row.getByLabel('Paste itinerary text').fill('$838, 9:30am Jan 15 → 5:50am Jan 17, 16hr 15min');
+      await row.getByLabel('Stops in order').fill('LAX');
       await row.getByLabel('Fare').fill('$245');
       await row.getByLabel('Alice').check();
       await row.getByRole('button', { name: 'Autofill from link' }).click();
@@ -288,6 +290,8 @@ async function main() {
       assert.equal(await row.getByLabel('Departure date').inputValue(), '2027-01-15');
       assert.equal(await row.getByLabel('Departure time').inputValue(), '09:30');
       assert.equal(await row.getByLabel('Fare').inputValue(), '$245');
+      assert.equal(await row.getByLabel('Arrival date').inputValue(), '2027-01-17');
+      assert.equal(await row.getByLabel('Total travel time').inputValue(), '16 hr 15 min');
       assert.ok(await row.evaluate(el => el.scrollWidth <= el.clientWidth + 1));
       await row.getByRole('button', { name: 'Save flight' }).click();
       await page.getByRole('button', { name: 'Edit', exact: true }).first().click();
@@ -299,6 +303,20 @@ async function main() {
       const itinerary = page.locator('article').filter({ hasText: 'Alice' });
       await itinerary.first().waitFor();
       if (device === DEVICES.at(-1)) {
+        assert.match(await itinerary.first().innerText(), /JFK → LAX → RNO/);
+        assert.match(await itinerary.first().innerText(), /[+]2 days/);
+        await page.locator('header nav button').filter({ hasText: 'Flights' }).click();
+        await page.getByRole('button', { name: 'Add flight' }).click();
+        await row.getByLabel('Departure date').fill('2027-01-13');
+        await row.getByLabel('Arrival time').fill('05:50');
+        await row.getByRole('button', { name: 'Save flight' }).click();
+        const partial = page.getByRole('row').filter({ hasText: 'Time TBD' });
+        await partial.getByRole('button', { name: 'Edit', exact: true }).click();
+        assert.equal(await edit.getByLabel('Departure time').inputValue(), '');
+        assert.equal(await edit.getByLabel('Arrival date').inputValue(), '');
+        assert.equal(await edit.getByLabel('Arrival time').inputValue(), '05:50');
+        await edit.getByRole('button', { name: 'Cancel' }).click();
+        await page.locator('header nav button').filter({ hasText: 'Transport' }).click();
         const admin = await context.newPage();
         await admin.goto(`${baseUrl}/admin`);
         const finalized = admin.getByRole('checkbox', { name: /Flights selected/ });

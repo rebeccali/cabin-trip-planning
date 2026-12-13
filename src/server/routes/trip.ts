@@ -24,6 +24,7 @@ import {
   recipePatchSchema,
   settlementCheckSchema,
   settlementHubSchema,
+  flightDirection,
   flightSchema,
   flightSelectionSchema,
   safeUrlSchema,
@@ -526,10 +527,11 @@ export function createTripRoutes(
         const url = new URL(value);
         return !url.username && !url.password;
       }),
-      direction: flightSchema.shape.direction,
+      direction: flightDirection,
+      details: z.string().trim().max(4000).default(''),
     }).safeParse(await c.req.json().catch(() => null));
     if (!parsed.success) return c.json({ error: 'Paste a public flight link first.' }, 400);
-    const extracted = await extractFlight(config, new URL(parsed.data.url), parsed.data.direction);
+    const extracted = await extractFlight(config, new URL(parsed.data.url), parsed.data.direction, parsed.data.details);
     return c.json({ extracted });
   });
 
@@ -572,15 +574,15 @@ export function createTripRoutes(
       }
       withTransaction(db, () => {
         const fields = [f.direction, f.origin, f.destination, f.flightNumber, f.departure,
-          f.arrival, f.fare, f.url, f.notes];
+          f.arrival, f.fare, f.url, f.notes, f.airlines, f.stops, f.duration];
         if (flightId) {
           db.prepare(`UPDATE flights SET direction=?, origin=?, destination=?, flight_number=?,
-            departure=?, arrival=?, fare=?, url=?, notes=? WHERE id=? AND trip_id=?`)
+            departure=?, arrival=?, fare=?, url=?, notes=?, airlines=?, stops=?, duration=? WHERE id=? AND trip_id=?`)
             .run(...fields, id, tripId);
           db.prepare('DELETE FROM flight_passengers WHERE flight_id = ?').run(id);
         } else {
           db.prepare(`INSERT INTO flights (direction, origin, destination, flight_number,
-            departure, arrival, fare, url, notes, id, trip_id) VALUES (?,?,?,?,?,?,?,?,?,?,?)`)
+            departure, arrival, fare, url, notes, airlines, stops, duration, id, trip_id) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
             .run(...fields, id, tripId);
         }
         const tag = db.prepare('INSERT INTO flight_passengers (flight_id, person_id) VALUES (?, ?)');
@@ -1803,9 +1805,9 @@ export function loadTripState(
 
   const flightRows = db.prepare(`
     SELECT f.id, direction, origin, destination, flight_number AS flightNumber,
-           departure, arrival, fare, url, notes, selected,
+           departure, arrival, fare, url, notes, airlines, stops, duration, selected,
            (SELECT json_group_array(person_id) FROM flight_passengers WHERE flight_id = f.id) AS passengers
-    FROM flights f WHERE trip_id = ? ORDER BY departure, f.rowid
+    FROM flights f WHERE trip_id = ? ORDER BY length(departure) < 10, departure, f.rowid
   `).all(tripRow.id) as unknown as Array<Omit<Flight, 'selected' | 'passengerIds'> & {
     selected: number;
     passengers: string;

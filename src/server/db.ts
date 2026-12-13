@@ -240,6 +240,9 @@ export function openDatabase(dbPath: string): DatabaseSync {
   ensureColumn(db, 'carpools', 'direction', "TEXT NOT NULL DEFAULT 'there'");
   ensureColumn(db, 'carpools', 'name', "TEXT NOT NULL DEFAULT ''");
   ensureColumn(db, 'carpools', 'riders_json', 'TEXT');
+  for (const field of ['airlines', 'stops', 'duration']) {
+    ensureColumn(db, 'flights', field, "TEXT NOT NULL DEFAULT ''");
+  }
   ensureColumn(db, 'trips', 'flights_enabled', 'INTEGER NOT NULL DEFAULT 0');
   ensureColumn(db, 'trips', 'flights_finalized', 'INTEGER NOT NULL DEFAULT 0');
   ensureColumn(db, 'trips', 'beds_enabled', 'INTEGER NOT NULL DEFAULT 0');

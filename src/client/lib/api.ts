@@ -96,9 +96,9 @@ export const api = {
       body: JSON.stringify(payload),
     }),
 
-  extractFlight: (slug: string, url: string, direction: FlightInput['direction']) =>
+  extractFlight: (slug: string, url: string, direction: FlightInput['direction'], details: string) =>
     request<{ extracted: FlightSuggestion }>(`/api/trips/${slug}/flights/extract`, {
-      method: 'POST', body: JSON.stringify({ url, direction }),
+      method: 'POST', body: JSON.stringify({ url, direction, details }),
     }),
   saveFlight: (slug: string, flight: FlightInput, id?: string) =>
     request<{ id: string }>(`/api/trips/${slug}/flights${id ? '/' + id : ''}`, {
