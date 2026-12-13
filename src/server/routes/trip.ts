@@ -24,6 +24,8 @@ import {
   recipePatchSchema,
   settlementCheckSchema,
   settlementHubSchema,
+  flightSchema,
+  flightSelectionSchema,
   stayExtractRequestSchema,
   stayInputSchema,
   stayPatchSchema,
@@ -43,6 +45,7 @@ import type {
   Recipe,
   RecipeIngredient,
   SettlementCheck,
+  Flight,
   Stay,
   TripDetails,
   TripGateResponse,
@@ -77,6 +80,8 @@ export interface TripRow {
   settlement_mode: string;
   settlement_hub_person_id: string | null;
   theme: string;
+  flights_enabled: number;
+  flights_finalized: number;
   beds_enabled: number;
   beds_json: string;
   updated_at: string;
@@ -222,7 +227,7 @@ export function createTripRoutes(
         `SELECT id, slug, title, password_hash, password_version, origin_city,
                 chosen_stay_id, start_date, end_date, address, logistics_notes,
                 packing_shared, packing_individual,
-                settlement_mode, settlement_hub_person_id, theme, beds_enabled, beds_json,
+                settlement_mode, settlement_hub_person_id, theme, flights_enabled, flights_finalized, beds_enabled, beds_json,
                 updated_at
          FROM trips WHERE slug = ?`,
       )
@@ -395,6 +400,8 @@ export function createTripRoutes(
     const auth = await requireTripAuth(c);
     if (!auth.ok) return auth.response;
     const state = loadTripState(db, auth.trip, auth.isAdmin, Boolean(config.geminiApiKey));
+    if (!state.trip.flightsEnabled) state.flights = [];
+    else if (state.trip.flightsFinalized) state.flights = state.flights.filter((f) => f.selected);
     return c.json(state);
   });
 
@@ -493,6 +500,64 @@ export function createTripRoutes(
     }
 
     return c.json({ ok: true });
+  });
+
+  // Each option has an independent selection so travelers can mix routes and legs.
+  router.on(['POST', 'PUT', 'PATCH', 'DELETE'], '/:slug/flights/:flightId?', async (c) => {
+    const auth = await requireTripAuth(c);
+    if (!auth.ok) return auth.response;
+    const tripId = auth.trip.id;
+    const method = c.req.method;
+    const flightId = c.req.param('flightId');
+    if (method === 'POST' ? flightId : !flightId) {
+      return c.json({ error: 'Invalid flight path' }, 405);
+    }
+
+    const raw = method === 'DELETE' ? null : await c.req.json().catch(() => null);
+    const trip = findTripBySlug(auth.trip.slug);
+    if (trip?.id !== tripId || !trip.flights_enabled || trip.flights_finalized) {
+      return c.json({ error: 'Flight planning is closed' }, 409);
+    }
+    if (flightId && !db.prepare('SELECT 1 FROM flights WHERE id = ? AND trip_id = ?').get(flightId, tripId)) {
+      return c.json({ error: 'Flight not found' }, 404);
+    }
+
+    const id = flightId ?? crypto.randomUUID();
+    if (method === 'DELETE') {
+      db.prepare('DELETE FROM flights WHERE id = ? AND trip_id = ?').run(id, tripId);
+    } else if (method === 'PATCH') {
+      const parsed = flightSelectionSchema.safeParse(raw);
+      if (!parsed.success) return c.json({ error: 'Invalid selection' }, 400);
+      db.prepare('UPDATE flights SET selected = ? WHERE id = ? AND trip_id = ?')
+        .run(Number(parsed.data.selected), id, tripId);
+    } else {
+      const parsed = flightSchema.safeParse(raw);
+      if (!parsed.success) return c.json({ error: parsed.error.issues[0]?.message ?? 'Invalid flight' }, 400);
+      const f = parsed.data;
+      const passengers = new Set(f.passengerIds);
+      const member = db.prepare('SELECT 1 FROM people WHERE id = ? AND trip_id = ?');
+      for (const person of passengers) {
+        if (!member.get(person, tripId)) return c.json({ error: 'Passenger is not in this crew' }, 400);
+      }
+      withTransaction(db, () => {
+        const fields = [f.direction, f.origin, f.destination, f.flightNumber, f.departure,
+          f.arrival, f.fare, f.url, f.notes];
+        if (flightId) {
+          db.prepare(`UPDATE flights SET direction=?, origin=?, destination=?, flight_number=?,
+            departure=?, arrival=?, fare=?, url=?, notes=? WHERE id=? AND trip_id=?`)
+            .run(...fields, id, tripId);
+          db.prepare('DELETE FROM flight_passengers WHERE flight_id = ?').run(id);
+        } else {
+          db.prepare(`INSERT INTO flights (direction, origin, destination, flight_number,
+            departure, arrival, fare, url, notes, id, trip_id) VALUES (?,?,?,?,?,?,?,?,?,?,?)`)
+            .run(...fields, id, tripId);
+        }
+        const tag = db.prepare('INSERT INTO flight_passengers (flight_id, person_id) VALUES (?, ?)');
+        for (const person of passengers) tag.run(id, person);
+      });
+    }
+    eventBus.publish(tripId, 'flights');
+    return c.json({ id }, method === 'POST' ? 201 : 200);
   });
 
   // --- Stays ---
@@ -1713,10 +1778,25 @@ export function loadTripState(
     settlementMode: 'hub',
     settlementHubPersonId: tripRow.settlement_hub_person_id,
     theme: isThemeId(tripRow.theme) ? tripRow.theme : 'pine',
+    flightsEnabled: Boolean(tripRow.flights_enabled),
+    flightsFinalized: Boolean(tripRow.flights_finalized),
     bedsEnabled: Boolean(tripRow.beds_enabled),
     beds: parseBeds(tripRow.beds_json),
     updatedAt: tripRow.updated_at,
   };
+
+  const flightRows = db.prepare(`
+    SELECT f.id, direction, origin, destination, flight_number AS flightNumber,
+           departure, arrival, fare, url, notes, selected,
+           (SELECT json_group_array(person_id) FROM flight_passengers WHERE flight_id = f.id) AS passengers
+    FROM flights f WHERE trip_id = ? ORDER BY departure, f.rowid
+  `).all(tripRow.id) as unknown as Array<Omit<Flight, 'selected' | 'passengerIds'> & {
+    selected: number;
+    passengers: string;
+  }>;
+  const flights = flightRows.map(({ selected, passengers, ...fields }) => ({
+    ...fields, selected: Boolean(selected), passengerIds: JSON.parse(passengers) as string[],
+  }));
 
   const stayRows = db
     .prepare('SELECT * FROM stays WHERE trip_id = ? ORDER BY created_at DESC')
@@ -1916,6 +1996,7 @@ export function loadTripState(
 
   return {
     trip,
+    flights,
     stays,
     people,
     carpools,

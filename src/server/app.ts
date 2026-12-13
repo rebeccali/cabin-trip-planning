@@ -55,7 +55,7 @@ export function createApp({ db, config, staticDir, jwksFetcher, siteUpdater }: C
       exit: () => process.kill(process.pid, 'SIGTERM'),
     });
   if (config.selfUpdate) void updater.init();
-  app.route('/api/admin', createAdminRoutes(db, config, cfVerifier, updater));
+  app.route('/api/admin', createAdminRoutes(db, config, cfVerifier, updater, eventBus));
   app.route('/api/trips', createTripRoutes(db, config, cfVerifier, eventBus));
 
   // Unmatched API routes return clean JSON 404 rather than SPA HTML

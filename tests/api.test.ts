@@ -532,3 +532,62 @@ describe('Cabin API end-to-end', () => {
     }
   });
 });
+
+it('keeps independent flights and crew tags through finalizing, disabling and reopening', async () => {
+  const { app, db, adminJwt } = createTestHarness();
+  const request = async (path: string, method: string, body?: unknown, status = 200) => {
+    const response = await app.request('/api/' + path, {
+      method,
+      headers: {
+        'Content-Type': 'application/json',
+        ...(path.startsWith('admin/') ? { 'Cf-Access-Jwt-Assertion': adminJwt } : {}),
+      },
+      body: JSON.stringify(body),
+    });
+    const data = await response.json();
+    assert.equal(response.status, status, method + ' ' + path + ' ' + JSON.stringify(data));
+    return data;
+  };
+  try {
+    const { id } = await request('admin/trips', 'POST', { slug: 'ski', title: 'Ski' }, 201);
+    const settings = 'admin/trips/' + id;
+    const flights = 'trips/ski/flights';
+    const state = (): Promise<TripState> => request('trips/ski/state', 'GET');
+    const option = { direction: 'there', origin: 'JFK', destination: 'DEN', departure: '2027-01-02T10:30' };
+    assert.equal((await state()).trip.flightsEnabled, false);
+    await request(flights, 'POST', option, 409);
+    await request(settings, 'PATCH', { flightsEnabled: true });
+    await request(settings, 'PATCH', { flightsFinalized: true }, 400);
+    const alice = await request('trips/ski/people', 'POST', { name: 'Alice' }, 201);
+    const bob = await request('trips/ski/people', 'POST', { name: 'Bob' }, 201);
+    await request('admin/trips', 'POST', { slug: 'sea', title: 'Sea', flightsEnabled: true }, 201);
+    await request('trips/sea/flights', 'POST', { ...option, passengerIds: [alice.id] }, 400);
+    await request(flights, 'POST', { ...option, url: 'javascript:alert(1)' }, 400);
+    const out = await request(flights, 'POST', { ...option, passengerIds: [alice.id] }, 201);
+    const alt = await request(flights, 'POST', { ...option, origin: 'BOS' }, 201);
+    const home = await request(flights, 'POST', {
+      ...option, direction: 'back', origin: 'DEN', destination: 'JFK',
+      departure: '2027-01-05T10:00', passengerIds: [alice.id, bob.id],
+    }, 201);
+    await request('trips/sea/flights/' + out.id, 'PATCH', { selected: true }, 404);
+    for (const flight of [out, home]) {
+      await request(flights + '/' + flight.id, 'PATCH', { selected: true });
+    }
+    await request(flights + '/' + out.id, 'PUT', { ...option, passengerIds: [bob.id] });
+    await request(settings, 'PATCH', { flightsFinalized: true });
+    const chosen = (await state()).flights;
+    assert.deepEqual(chosen.map(f => f.id), [out.id, home.id]);
+    assert.deepEqual(chosen[0]?.passengerIds, [bob.id]);
+    assert.deepEqual(new Set(chosen[1]?.passengerIds), new Set([alice.id, bob.id]));
+    await request(flights + '/' + out.id, 'DELETE', undefined, 409);
+    await request(settings, 'PATCH', { flightsEnabled: false });
+    assert.deepEqual((await state()).flights, []);
+    await request(settings, 'PATCH', { flightsEnabled: true, flightsFinalized: false });
+    assert.equal((await state()).flights.length, 3);
+    await request(flights + '/' + alt.id, 'DELETE');
+    await request('trips/ski/people/' + bob.id, 'DELETE');
+    assert.deepEqual((await state()).flights.map(f => f.passengerIds), [[], [alice.id]]);
+  } finally {
+    db.close();
+  }
+});

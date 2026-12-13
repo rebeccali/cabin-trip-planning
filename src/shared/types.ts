@@ -4,7 +4,18 @@ export type SettlementMode = 'min_tx' | 'hub';
 
 export type TriStateBool = boolean | null;
 
-export interface TripSummary {
+export type FlightInput = import('zod').infer<typeof import('./schemas.js').flightSchema>;
+export interface Flight extends FlightInput {
+  id: string;
+  selected: boolean;
+}
+
+export interface FlightSettings {
+  flightsEnabled: boolean;
+  flightsFinalized: boolean;
+}
+
+export interface TripSummary extends FlightSettings {
   id: string;
   slug: string;
   title: string;
@@ -24,7 +35,7 @@ export interface TripSummary {
   };
 }
 
-export interface TripDetails {
+export interface TripDetails extends FlightSettings {
   id: string;
   slug: string;
   title: string;
@@ -199,6 +210,7 @@ export interface SettlementCheck {
 
 export interface TripState {
   trip: TripDetails;
+  flights: Flight[];
   stays: Stay[];
   people: Person[];
   carpools: Carpool[];
