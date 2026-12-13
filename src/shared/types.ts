@@ -12,6 +12,9 @@ export interface FlightSuggestion {
   departureTime?: string;
   arrivalDate?: string;
   arrivalTime?: string;
+  airlines?: string;
+  stops?: string;
+  duration?: string;
   flightNumber?: string;
   fare?: string;
 }

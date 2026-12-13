@@ -53,18 +53,29 @@ const tripPasswordSchema = z
 const localDateTime = z.string().regex(/^\d{4}-\d{2}-\d{2}T([01]\d|2[0-3]):[0-5]\d$/)
   .refine((value) => z.string().date().safeParse(value.slice(0, 10)).success, 'Invalid date');
 
+// Preserve the existing local timestamp format and allow either part alone.
+const flightTime = z.union([
+  localDateTime, z.string().date(), z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/), z.literal(''),
+]).default('');
+
+export const flightDirection = z.enum(['there', 'back']);
 export const flightSchema = z.object({
-  direction: z.enum(['there', 'back']),
-  origin: z.string().trim().min(1).max(100),
-  destination: z.string().trim().min(1).max(100),
+  direction: flightDirection.default('there'),
+  origin: z.string().trim().max(100).default(''),
+  destination: z.string().trim().max(100).default(''),
+  airlines: z.string().trim().max(200).default(''),
+  stops: z.string().trim().max(120).default(''),
+  duration: z.string().trim().max(40).default(''),
   flightNumber: z.string().trim().max(80).default(''),
-  departure: localDateTime,
-  arrival: localDateTime.or(z.literal('')).default(''),
+  departure: flightTime,
+  arrival: flightTime,
   fare: z.string().trim().max(50).default(''),
   url: safeUrlSchema.default(''),
   notes: z.string().trim().max(2000).default(''),
   passengerIds: z.array(z.string().uuid()).max(500).default([]),
-});
+}).refine(({direction, passengerIds, ...details}) =>
+  passengerIds.length > 0 || Object.values(details).some(Boolean),
+  'Add a link or at least one flight detail.');
 
 export const flightSelectionSchema = z.object({ selected: z.boolean() });
 

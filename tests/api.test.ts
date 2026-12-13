@@ -566,6 +566,21 @@ it('keeps independent flights and crew tags through finalizing, disabling and re
     });
     assert.deepEqual((await state()).flights, []);
     await request(settings, 'PATCH', { flightsFinalized: true }, 400);
+    await request(flights, 'POST', {}, 400);
+    await request(flights, 'POST', { departure: '29:00' }, 400);
+    const draft = await request(flights, 'POST', { url: link.url }, 201);
+    assert.equal((await state()).flights[0]?.departure, '');
+    await request(flights + '/' + draft.id, 'PUT', {
+      departure: '2027-01-13', arrival: '05:50', stops: 'LAX',
+      duration: '16 hr 15 min', airlines: 'United + Air New Zealand',
+    });
+    const partial = (await state()).flights[0]!;
+    assert.equal(partial.departure, '2027-01-13');
+    assert.equal(partial.arrival, '05:50');
+    assert.equal(partial.stops, 'LAX');
+    assert.equal(partial.duration, '16 hr 15 min');
+    assert.equal(partial.airlines, 'United + Air New Zealand');
+    await request(flights + '/' + draft.id, 'DELETE');
     const alice = await request('trips/ski/people', 'POST', { name: 'Alice' }, 201);
     const bob = await request('trips/ski/people', 'POST', { name: 'Bob' }, 201);
     await request('admin/trips', 'POST', { slug: 'sea', title: 'Sea', flightsEnabled: true }, 201);

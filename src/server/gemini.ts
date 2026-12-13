@@ -142,6 +142,8 @@ export async function readFlightPage(config: AppConfig, url: string, direction: 
       'Extract only the specific selected flight, choosing the ' +
         (direction === 'back' ? 'return' : 'outbound') +
         ' leg for round trips.',
+      'Treat connecting flights as one journey. Use the first departure and final arrival. Include all flight numbers.',
+      'Include airlines (names joined by +), stops (comma-separated connecting airport codes), duration (total elapsed including layovers, e.g. 16 hr 15 min).',
       'Do not pick from multiple search results. Never infer a fare, date or time. Omit unknown fields.',
       'Return only JSON with optional strings origin, destination (airport codes), flightNumber, fare (include currency),',
       'departureDate, arrivalDate (YYYY-MM-DD), departureTime, arrivalTime (24-hour HH:mm in airport local time).',

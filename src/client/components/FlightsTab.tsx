@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { ArrowRight, Check, ExternalLink, Plus, Trash2, Sparkles } from 'lucide-react';
+import { Check, ExternalLink, Plus, Trash2, Sparkles } from 'lucide-react';
 import type { Flight, FlightInput, TripState } from '../../shared/types.js';
 import { api } from '../lib/api';
 
@@ -9,15 +9,76 @@ const secondary =
   'inline-flex items-center gap-1.5 rounded-xl border border-[var(--c-border)] px-3 py-2 text-sm cursor-pointer hover:bg-[var(--c-surface)]';
 const input =
   'block w-full min-w-0 mt-1 rounded-lg border border-[var(--c-border)] bg-white p-2 text-sm';
-const dates = new Intl.DateTimeFormat('en-US', {
-  month: 'short',
-  day: 'numeric',
-  hour: 'numeric',
-  minute: '2-digit',
-  timeZone: 'UTC',
-});
-// Preserve airport wall times regardless of the viewer's time zone.
-const localTime = (value: string) => dates.format(new Date(value + 'Z'));
+// Local calendar days describe the date change, not elapsed travel time.
+function parts(value = '') {
+  if (value.includes(':') && !value.includes('T')) return { date: '', time: value };
+  const [date = '', time = ''] = value.split('T');
+  return { date, time };
+}
+function localTime(value: string) {
+  const { date, time } = parts(value);
+  const label = date
+    ? new Date(date + 'T00:00Z').toLocaleDateString('en-US', {
+        month: 'short',
+        day: 'numeric',
+        timeZone: 'UTC',
+      })
+    : 'Date TBD';
+  if (!time) return date ? label + ' · Time TBD' : 'TBD';
+  const hour = Number(time.slice(0, 2));
+  return label + ' · ' + (hour % 12 || 12) + time.slice(2) + (hour < 12 ? ' AM' : ' PM');
+}
+
+function Itinerary({ flight: f }: { flight: Flight }) {
+  const start = parts(f.departure).date;
+  const end = parts(f.arrival).date;
+  const days = start && end ? (Date.parse(end) - Date.parse(start)) / 86400000 : 0;
+  const stops = f.stops
+    .split(/[,→]/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+  const route = [f.origin || 'TBD', ...stops, f.destination || 'TBD'].join(' → ');
+  return (
+    <div className="space-y-2">
+      <div className="flex flex-wrap justify-between items-baseline gap-x-3">
+        <strong className="text-lg text-[var(--c-ink)]">{route}</strong>
+        <strong className="text-lg text-[var(--c-accent)]">{f.fare || 'Fare TBD'}</strong>
+      </div>
+      <div className="flex flex-wrap gap-x-2 gap-y-1 items-center font-medium tabular-nums">
+        <span>{localTime(f.departure)}</span>
+        <span aria-label="to">→</span>
+        <span>{localTime(f.arrival)}</span>
+        {days !== 0 && (
+          <span className="rounded-md bg-[var(--c-warm)] px-1.5 py-0.5 text-xs text-[var(--c-highlight)]">
+            {days > 0 ? '+' : ''}
+            {days} {Math.abs(days) === 1 ? 'day' : 'days'}
+          </span>
+        )}
+      </div>
+      <div className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-[#57645C]">
+        {f.duration && <strong>{f.duration}</strong>}
+        {stops.length > 0 && (
+          <span>
+            {stops.length} {stops.length === 1 ? 'stop' : 'stops'}
+          </span>
+        )}
+        {f.airlines && <span>{f.airlines}</span>}
+        {f.url ? (
+          <a
+            href={f.url}
+            target="_blank"
+            rel="noreferrer"
+            className="text-[var(--c-accent)] underline"
+          >
+            {f.flightNumber || 'Flight link'} <ExternalLink className="inline" size={12} />
+          </a>
+        ) : (
+          f.flightNumber
+        )}
+      </div>
+    </div>
+  );
+}
 
 export function FlightList({ flights, people }: Pick<TripState, 'flights' | 'people'>) {
   return (
@@ -35,23 +96,7 @@ export function FlightList({ flights, people }: Pick<TripState, 'flights' | 'peo
                 key={f.id}
                 className={`rounded-2xl bg-white border p-4 space-y-3 text-sm [overflow-wrap:anywhere] ${f.selected ? 'border-[var(--c-accent)]' : 'border-[var(--c-border)]'}`}
               >
-                <div className="flex flex-wrap items-center justify-between gap-2 text-[var(--c-accent)] font-medium">
-                  <span>{f.flightNumber || 'Flight option'}</span>
-                  <span>{f.fare}</span>
-                </div>
-                <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2">
-                  <div>
-                    <strong className="text-lg">{f.origin}</strong>
-                    <div className="text-xs text-[#57645C]">{localTime(f.departure)}</div>
-                  </div>
-                  <ArrowRight aria-label="to" className="w-4 text-[#85918A]" />
-                  <div className="text-right">
-                    <strong className="text-lg">{f.destination}</strong>
-                    <div className="text-xs text-[#57645C]">
-                      {f.arrival ? localTime(f.arrival) : 'Arrival TBD'}
-                    </div>
-                  </div>
-                </div>
+                <Itinerary flight={f} />
                 <div className="flex flex-wrap gap-1.5">
                   {people
                     .filter((p) => f.passengerIds.includes(p.id))
@@ -68,16 +113,6 @@ export function FlightList({ flights, people }: Pick<TripState, 'flights' | 'peo
                   )}
                 </div>
                 {f.notes && <p className="whitespace-pre-wrap">{f.notes}</p>}
-                {f.url && (
-                  <a
-                    className="inline-flex items-center gap-1 text-[var(--c-accent)] underline"
-                    href={f.url}
-                    target="_blank"
-                    rel="noreferrer"
-                  >
-                    Flight link <ExternalLink size={14} />
-                  </a>
-                )}
               </article>
             ))}
           </section>
@@ -110,7 +145,7 @@ export function FlightsTab({ state, onRefresh }: Props) {
   function editRow(f?: Flight) {
     return (
       <tr key={f?.id ?? 'new'} className="block lg:table-row">
-        <td colSpan={6} className="block lg:table-cell bg-[var(--c-surface)] p-4">
+        <td colSpan={3} className="block lg:table-cell bg-[var(--c-surface)] p-4">
           <FlightEditor
             state={state}
             current={f}
@@ -159,11 +194,9 @@ export function FlightsTab({ state, onRefresh }: Props) {
         >
           <thead className="hidden lg:table-header-group text-xs text-[#57645C] bg-[var(--c-surface)]">
             <tr>
-              {['Flight', 'Departure', 'Arrival', 'Fare', 'Travelers', ''].map((title, i) => (
-                <th key={title} className={'p-3 ' + (i === 5 ? 'w-56' : i === 3 ? 'w-24' : '')}>
-                  {title}
-                </th>
-              ))}
+              <th className="p-3">Itinerary & fare</th>
+              <th className="p-3 w-1/5">Travelers & notes</th>
+              <th className="p-3 w-60">Selection</th>
             </tr>
           </thead>
           <tbody className="block lg:table-row-group divide-y divide-[var(--c-border)]">
@@ -171,7 +204,7 @@ export function FlightsTab({ state, onRefresh }: Props) {
             {!flights.length && !editor && (
               <tr className="block lg:table-row">
                 <td
-                  colSpan={6}
+                  colSpan={3}
                   className="block lg:table-cell py-10 px-4 text-center text-[#57645C]"
                 >
                   Add one flight per leg to compare routes, times and fares.
@@ -186,36 +219,11 @@ export function FlightsTab({ state, onRefresh }: Props) {
                   key={f.id}
                   className={`grid grid-cols-2 gap-3 p-4 lg:table-row [&>td]:lg:p-3 ${f.selected ? 'bg-[var(--c-accent-soft)]' : ''}`}
                 >
-                  <td>
-                    <div className="text-xs text-[#57645C]">
+                  <td className="col-span-2">
+                    <div className="mb-1 text-xs font-semibold text-[var(--c-accent)]">
                       {f.direction === 'there' ? 'There' : 'Back home'}
                     </div>
-                    {f.url ? (
-                      <a
-                        href={f.url}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="text-[var(--c-accent)] underline"
-                      >
-                        {f.flightNumber || 'Flight link'}{' '}
-                        <ExternalLink className="inline" size={12} />
-                      </a>
-                    ) : (
-                      f.flightNumber || '—'
-                    )}
-                  </td>
-                  <td>
-                    <strong>{f.origin}</strong>
-                    <div className="text-xs text-[#57645C]">{localTime(f.departure)}</div>
-                  </td>
-                  <td>
-                    <strong>{f.destination}</strong>
-                    <div className="text-xs text-[#57645C]">
-                      {f.arrival ? localTime(f.arrival) : 'Arrival TBD'}
-                    </div>
-                  </td>
-                  <td className="row-start-1 col-start-2 lg:table-cell font-medium">
-                    {f.fare || '—'}
+                    <Itinerary flight={f} />
                   </td>
                   <td className="col-span-2">
                     {people
@@ -260,7 +268,7 @@ export function FlightsTab({ state, onRefresh }: Props) {
                         onClick={() => {
                           if (
                             confirm(
-                              `Delete ${f.origin} → ${f.destination} on ${localTime(f.departure)}?`,
+                              `Delete ${f.origin || 'TBD'} → ${f.destination || 'TBD'} on ${localTime(f.departure)}?`,
                             )
                           )
                             void run(() => api.deleteFlight(trip.slug, f.id));
@@ -313,6 +321,7 @@ function FlightEditor({
         state.trip.slug,
         url,
         data.get('direction') === 'back' ? 'back' : 'there',
+        String(data.get('details') ?? ''),
       );
       let count = 0;
       for (const [key, value] of Object.entries(extracted)) {
@@ -343,19 +352,18 @@ function FlightEditor({
         e.preventDefault();
         const data = new FormData(e.currentTarget);
         const get = (key: string) => String(data.get(key) ?? '');
-        const arrivalDate = get('arrivalDate'),
-          arrivalTime = get('arrivalTime');
-        if (!!arrivalDate !== !!arrivalTime) {
-          setNotice('Enter both the arrival date and time, or clear both.');
-          return;
-        }
+        const local = (leg: string) =>
+          [get(leg + 'Date'), get(leg + 'Time')].filter(Boolean).join('T');
         save({
           url: get('url'),
           direction: get('direction') === 'back' ? 'back' : 'there',
           origin: get('origin'),
           destination: get('destination'),
-          departure: get('departureDate') + 'T' + get('departureTime'),
-          arrival: arrivalDate ? arrivalDate + 'T' + arrivalTime : '',
+          departure: local('departure'),
+          arrival: local('arrival'),
+          stops: get('stops'),
+          airlines: get('airlines'),
+          duration: get('duration'),
           flightNumber: get('flightNumber'),
           fare: get('fare'),
           notes: get('notes'),
@@ -392,10 +400,20 @@ function FlightEditor({
             {loading ? 'Reading link…' : 'Autofill from link'}
           </button>
         </div>
+        <label className="block">
+          Paste itinerary text with the link (optional)
+          <textarea
+            name="details"
+            rows={2}
+            maxLength={4000}
+            className={input}
+            placeholder="$838 · 4:25 PM Jan 13 → 5:50 AM Jan 15 · 16 hr 15 min"
+          />
+        </label>
         <p className="text-[#57645C]">
-          Use a public link for one flight.{' '}
+          Use a public link for one itinerary.{' '}
           {state.geminiConfigured ? 'Autofill may send this link to Gemini. ' : ''}For a round trip,
-          choose the direction before autofilling.
+          choose the direction before autofilling. Save partial details and fill in the rest later.
         </p>
         {notice && (
           <p role="status" className="font-medium text-[var(--c-accent)]">
@@ -404,7 +422,7 @@ function FlightEditor({
         )}
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
           <label>
-            Airline / flight
+            Flight numbers
             <input
               className={input}
               name="flightNumber"
@@ -428,7 +446,6 @@ function FlightEditor({
             <input
               className={input}
               name="origin"
-              required
               maxLength={100}
               defaultValue={current?.origin}
               placeholder="JFK"
@@ -439,10 +456,39 @@ function FlightEditor({
             <input
               className={input}
               name="destination"
-              required
               maxLength={100}
               defaultValue={current?.destination}
               placeholder="SFO"
+            />
+          </label>
+          <label className="col-span-2">
+            Airlines
+            <input
+              className={input}
+              name="airlines"
+              maxLength={200}
+              defaultValue={current?.airlines}
+              placeholder="United + Air New Zealand"
+            />
+          </label>
+          <label>
+            Stops in order
+            <input
+              className={input}
+              name="stops"
+              maxLength={120}
+              defaultValue={current?.stops}
+              placeholder="LAX, SYD"
+            />
+          </label>
+          <label>
+            Total travel time
+            <input
+              className={input}
+              name="duration"
+              maxLength={40}
+              defaultValue={current?.duration}
+              placeholder="16 hr 15 min"
             />
           </label>
           {(['departure', 'arrival'] as const).map((leg) => (
@@ -450,13 +496,11 @@ function FlightEditor({
               {(['date', 'time'] as const).map((type) => (
                 <label key={type} className="min-w-0">
                   {leg === 'departure' ? 'Departure' : 'Arrival'} {type}
-                  {leg === 'arrival' ? ' (optional)' : ''}
                   <input
                     className={input}
                     type={type}
                     name={leg + (type === 'date' ? 'Date' : 'Time')}
-                    required={leg === 'departure'}
-                    defaultValue={current?.[leg].split('T')[type === 'date' ? 0 : 1]}
+                    defaultValue={parts(current?.[leg])[type]}
                   />
                 </label>
               ))}

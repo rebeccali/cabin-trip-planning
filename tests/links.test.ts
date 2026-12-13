@@ -75,3 +75,48 @@ it('selects the requested leg without inventing times', () => {
     {},
   );
 });
+
+it('keeps connecting segments together and reads copied local times, duration and fare', async () => {
+  const { googleBooking } = await import('../src/server/google-flights.js');
+  const { copiedFlightDetails } = await import('../src/server/flight-link.js');
+  const tfs =
+    'CAIQAhpsEgoyMDI3LTAxLTEzIiAKA1NGTxIKMjAyNy0wMS0xMxoDTEFYKgJVQTIEMTc1NCIdCgNMQVgSCjIwMjctMDEtMTMaA0FLTCoCTloyATVgkA1qDAgDEggvbS8wZDZscHIMCAISCC9tLzAxMnRzQAFIAXABggELCP___________wGYAQI';
+  const share = new URL('https://www.google.com/travel/flights/s/example');
+  const booking = await googleBooking(share, async (url) =>
+    String(url) === share.href
+      ? Response.redirect('https://www.google.com/travel/flights/booking?tfs=' + tfs)
+      : html(
+          '<meta property="og:description" content="Departing Wed, Jan 13 with United and Air New Zealand">',
+        ),
+  );
+  assert.equal(booking.airlines, 'United + Air New Zealand');
+  const leg = flightLinkFields(booking.url, 'there');
+  assert.deepEqual(leg, {
+    origin: 'SFO',
+    stops: 'LAX',
+    destination: 'AKL',
+    departureDate: '2027-01-13',
+    flightNumber: 'UA 1754 + NZ 5',
+  });
+  const quote = copiedFlightDetails(
+    '$838, 4:25pm Jan 13 -> 5:50AM Jan 15, 16hr 15min',
+    leg.departureDate,
+  );
+  assert.deepEqual(quote, {
+    fare: '$838',
+    departureTime: '16:25',
+    arrivalTime: '05:50',
+    arrivalDate: '2027-01-15',
+    duration: '16 hr 15 min',
+  });
+  assert.equal(
+    copiedFlightDetails('4:25 PM – 5:50 AM+2', leg.departureDate).arrivalDate,
+    '2027-01-15',
+  );
+  let calls = 0;
+  await googleBooking(share, async () => {
+    calls++;
+    return Response.redirect('https://example.com/travel/flights/booking');
+  });
+  assert.equal(calls, 1);
+});
