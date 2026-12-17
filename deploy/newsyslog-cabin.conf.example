@@ -1,4 +1,4 @@
-# Rotates the Cabin launchd logs: keep 5 compressed copies, rotate at 1 MB.
+# Rotates the Cabin Trip Planner launchd logs: keep 5 compressed copies, rotate at 1 MB.
 # Replace /path/to/cabin-trip-planning and YOUR_USER with your local path and macOS user,
 # then install: sudo cp deploy/newsyslog-cabin.conf /etc/newsyslog.d/cabin.conf
 # logfilename                                          [owner:group]    mode count size(KB) when flags

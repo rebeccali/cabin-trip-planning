@@ -1,5 +1,5 @@
 [Unit]
-Description=Cabin group trip planner
+Description=Cabin Trip Planner
 After=network-online.target
 Wants=network-online.target
 

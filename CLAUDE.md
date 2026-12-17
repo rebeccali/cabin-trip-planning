@@ -1,4 +1,4 @@
-# Cabin trip planner
+# Cabin Trip Planner
 
 ## Mobile layout (must check)
 

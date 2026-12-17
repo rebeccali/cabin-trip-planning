@@ -1,18 +1,87 @@
-# Cabin
+# Cabin Trip Planner
 
-A self-hosted, single-process group-trip planner for cabins, vacation rentals, and weekend getaways.
+A self-hosted planner for group trips and events: cabin weekends, birthday getaways, reunions, ski trips. One shared link gives the whole crew a place to compare stays, sort out flights and carpools, build the schedule, plan meals and groceries, divvy up who brings what, and settle expenses at the end.
+
+![Cabin Trip Planner: comparing stays for a group New Year's trip](docs/screenshots/stays.png)
+
+<sub>All screenshots show a made-up demo event, "Snowed-In New Year's 2027": eight friends, four nights at a Lake Tahoe cabin. Regenerate them with `npm run build && npm run screenshots`.</sub>
 
 ## Features
 
-- **Stays comparison** — Compare candidate cabins/Airbnbs (price, per-person estimate, drive time, beds/baths, hot tub/sauna) with an optional Gemini assistant to extract details from pasted listings.
-- **Details & Crew** — Dates, cabin address with Google Maps link, logistics notes, attendance likelihood, contacts, Venmo handles, and dietary restrictions.
-- **Carpooling** — Separate **There** and **Back** car tables with free-text seats, pickup/drop-off notes, and automatic "Not in a car yet" tracking.
-- **Activities & Schedule** — Shared activity wishlist with notes/links plus a compact day-by-day trip schedule.
-- **Meals & Groceries** — Auto-generated dinner slots, chef/cleaner chips, recipe scaling, and an aggregated grocery checklist.
-- **Stuff to bring** — Shared and individual plain-text packing lists with automatic crew name tags.
-- **Expenses & Settle Up** — Integer-cent expense splitting routed through a chosen hub person, Venmo pay links, and a paid checklist.
-- **Optional Beds tab** — Free-form resizable table for bed assignments (toggleable per trip).
-- **Live updates & backups** — Real-time SSE sync across tabs and automatic daily JSON trip snapshots.
+### Organizer dashboard
+
+Run several events at once. Each trip gets its own unguessable invite link, an optional password, and an at-a-glance count of stays, people, activities, meals and expenses.
+
+![Organizer dashboard with two trips](docs/screenshots/admin.png)
+
+### Stays comparison
+
+Line up candidate cabins and rentals side by side: total and per-night price, an automatic per-person estimate based on who's likely coming, drive time from your home city, bedrooms, beds, baths, and hot tub or sauna. Sort and filter, then pick one. An optional Gemini assistant can pull these details out of a pasted listing.
+
+### Details & Crew
+
+Once a stay is chosen it becomes the trip's home base, with dates, a Google Maps link and check-in notes. The crew list tracks contacts, Venmo handles, dietary needs and how likely each person is to come, which feeds the headcount everywhere else.
+
+![Chosen stay and crew list](docs/screenshots/details.png)
+
+### Flights
+
+For people flying in, collect flight options with passengers, stops, times and fares. Paste a flight link or itinerary text to autofill the row, then mark the ones people actually booked.
+
+![Flight options for the guests flying in](docs/screenshots/flights.png)
+
+### Carpooling
+
+Separate **There** and **Back** tables, so cars can differ each way. Each seat has a pickup or drop-off note, and anyone not in a car yet is called out at the top.
+
+![Carpools there and back](docs/screenshots/carpool.png)
+
+### Activities & Schedule
+
+A shared wishlist of things to do, with links and notes, plus a compact day-by-day schedule. Start an entry with a time ("9am pancakes") and it sorts itself.
+
+![Activities wishlist and day-by-day schedule](docs/screenshots/activities.png)
+
+### Meals & Groceries
+
+Dinner slots are created automatically for every night of the trip. Assign a lead chef, sous chefs and cleaners, keep everyone's dietary restrictions in view, and attach recipes. Recipes scale to the group, and their ingredients roll up into one aggregated grocery checklist alongside one-off items.
+
+![Meal plan, dietary restrictions and grocery list](docs/screenshots/meals.png)
+
+### Stuff to bring
+
+Two plain-text lists: shared gear (with `#` subheadings and automatic name tags for who's bringing it) and what everyone should pack for themselves.
+
+![Shared and individual packing lists](docs/screenshots/packing.png)
+
+### Expenses & Settle up
+
+Log who paid for what and split it with everyone or just some people (only the skiers pay for lift tickets). Settle-up routes every payment through one hub person, with Venmo pay links and a paid checklist. Amounts are tracked in integer cents so totals always add up.
+
+![Expense log and settle-up through one person](docs/screenshots/expenses.png)
+
+### Beds
+
+An optional, free-form table for room and bed assignments, turned on per trip.
+
+![Bed assignments](docs/screenshots/beds.png)
+
+### Built for phones
+
+Every tab stays on screen at phone width (CI checks this on Pixel, iPhone and iPad mini sizes), so guests can check the plan from the car.
+
+<p>
+  <img src="docs/screenshots/phone-details.png" alt="Trip details on a phone" width="260">
+  <img src="docs/screenshots/phone-activities.png" alt="Activities on a phone" width="260">
+  <img src="docs/screenshots/phone-expenses.png" alt="Expenses on a phone" width="260">
+</p>
+
+### Also included
+
+- **Live updates**: changes sync instantly to everyone who has the trip open.
+- **Themes**: eight color themes per trip.
+- **Daily backups**: an automatic JSON snapshot of each trip for every day it's underway.
+- **One-click updates**: the organizer can update the app from inside a trip.
 
 ## Architecture & Security
 
@@ -40,7 +109,7 @@ A self-hosted, single-process group-trip planner for cabins, vacation rentals, a
 
 ## Local Development
 
-To run Cabin locally without Cloudflare Access:
+To run Cabin Trip Planner locally without Cloudflare Access:
 
 ```bash
 git clone https://github.com/rebeccali/cabin-trip-planning.git
@@ -130,7 +199,7 @@ Edit `.env` with your domain and credentials:
 
 **Gemini cost tip**: With no billing linked to your Google AI Studio project, the free tier is never charged. If billing is linked, set a monthly spend cap at <https://aistudio.google.com/spend>.
 
-### 4. Run Cabin as a background service
+### 4. Run Cabin Trip Planner as a background service
 
 Keep the process running under a supervisor that restarts it on exit (this is also what powers the in-app **Update** button).
 
@@ -239,7 +308,7 @@ npm run build
 ## Backups & Tests
 
 - **Online SQLite backup**: `sqlite3 data/cabin.sqlite ".backup data/cabin-backup.sqlite"`
-- **Daily trip snapshots**: From a trip's start date until 3 days after its end date (server's local time), Cabin writes one JSON snapshot of the trip's state and expenses per day to `data/backups/<slug>/<YYYY-MM-DD>.json`. Existing daily files are never overwritten.
+- **Daily trip snapshots**: From a trip's start date until 3 days after its end date (server's local time), Cabin Trip Planner writes one JSON snapshot of the trip's state and expenses per day to `data/backups/<slug>/<YYYY-MM-DD>.json`. Existing daily files are never overwritten.
 - **Typecheck**: `npm run typecheck`
 - **Unit & API tests**: `npm test`
 - **Mobile layout checks** (phones + iPad mini via Playwright): `npm run build && npm run test:mobile`

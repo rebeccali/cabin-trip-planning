@@ -206,7 +206,7 @@ export function AdminPage({ navigate }: AdminPageProps) {
   if (loading) {
     return (
       <div className="min-h-screen flex items-center justify-center text-[#57645C] text-sm">
-        Loading cabin ledger...
+        Loading your trips...
       </div>
     );
   }
@@ -221,7 +221,7 @@ export function AdminPage({ navigate }: AdminPageProps) {
               <Trees className="w-5 h-5" />
             </div>
             <div>
-              <h1 className="text-2xl font-semibold text-[#1B2A22] leading-tight">Cabin</h1>
+              <h1 className="text-2xl font-semibold text-[#1B2A22] leading-tight">Cabin Trip Planner</h1>
               <p className="text-xs text-[#6B7770] tracking-wide uppercase">
                 {window.location.host || 'Group Trip Planner'}
               </p>
@@ -267,29 +267,30 @@ export function AdminPage({ navigate }: AdminPageProps) {
     <div className="min-h-screen">
       <header className="sticky top-0 z-20 bg-[#FAF8F4]/90 backdrop-blur border-b border-[#E7E1D6]">
         <div className="max-w-5xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-xl bg-[#234F3E] text-[#FAF8F4] flex items-center justify-center">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-9 h-9 shrink-0 rounded-xl bg-[#234F3E] text-[#FAF8F4] flex items-center justify-center">
               <Trees className="w-4 h-4" />
             </div>
-            <div>
-              <h1 className="text-xl font-semibold leading-none text-[#1B2A22]">Cabin Trips</h1>
-              <p className="text-xs text-[#6B7770] mt-0.5">{auth.email}</p>
+            <div className="min-w-0">
+              <h1 className="text-lg sm:text-xl font-semibold leading-none text-[#1B2A22] whitespace-nowrap">Cabin Trip Planner</h1>
+              <p className="text-xs text-[#6B7770] mt-0.5 truncate">{auth.email}</p>
             </div>
             {auth.devBypass && (
-              <span className="text-[11px] font-medium px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 border border-amber-200">
+              <span className="hidden sm:inline text-[11px] font-medium px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 border border-amber-200">
                 Local Dev Bypass
               </span>
             )}
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 shrink-0">
             <button
               type="button"
               onClick={() => setShowCreate((v) => !v)}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-[#234F3E] hover:bg-[#1A3D30] text-[#FAF8F4] text-sm font-medium px-3.5 py-2 transition-colors cursor-pointer"
+              className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-xl bg-[#234F3E] hover:bg-[#1A3D30] text-[#FAF8F4] text-sm font-medium px-3 sm:px-3.5 py-2 transition-colors cursor-pointer"
             >
               <Plus className="w-4 h-4" />
-              New Trip
+              <span className="sm:hidden">New</span>
+              <span className="hidden sm:inline">New Trip</span>
             </button>
             {!auth.devBypass && (
               <button
