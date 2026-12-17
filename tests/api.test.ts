@@ -65,7 +65,7 @@ function extractCookiePair(res: Response, name: string): string {
   throw new Error(`Cookie ${name} not found in Set-Cookie`);
 }
 
-describe('Cabin API end-to-end', () => {
+describe('Cabin Trip Planner API end-to-end', () => {
   it('redirects / to /admin, enforces Cloudflare Access JWT on /api/admin, and simple password on /<slug>', async () => {
     const { app, db, adminJwt } = createTestHarness();
     try {

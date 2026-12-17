@@ -12,6 +12,7 @@
     "typecheck": "tsc --noEmit && tsc -p tsconfig.server.json --noEmit",
     "test": "tsx --test tests/*.test.ts",
     "test:mobile": "node scripts/check-mobile.mjs",
+    "screenshots": "node scripts/readme-screenshots.mjs",
     "ci": "npm run typecheck && npm run build && npm test && npm run test:mobile"
   },
   "dependencies": {

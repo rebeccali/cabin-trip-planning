@@ -66,7 +66,7 @@ export function TripPage({ slug, activeTab, navigate }: TripPageProps) {
     try {
       const next = await api.getTripState(slug);
       setState(next);
-      document.title = `${next.trip.title} — Cabin`;
+      document.title = `${next.trip.title} — Cabin Trip Planner`;
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) {
         setState(null);
@@ -114,7 +114,7 @@ export function TripPage({ slug, activeTab, navigate }: TripPageProps) {
       .then(async (g) => {
         if (!active) return;
         setGate(g);
-        if (g.title) document.title = `${g.title} — Cabin`;
+        if (g.title) document.title = `${g.title} — Cabin Trip Planner`;
         if (g.authenticated) {
           const s = await api.getTripState(slug);
           if (active) setState(s);

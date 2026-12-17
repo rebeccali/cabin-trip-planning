@@ -213,7 +213,9 @@ async function main() {
     await waitForHealth(baseUrl);
     const { stayId } = await seedDemoTrip(baseUrl);
 
-    browser = await playwright.chromium.launch();
+    browser = await playwright.chromium.launch(
+      process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : {},
+    );
 
     for (const device of DEVICES) {
       const context = await browser.newContext({
