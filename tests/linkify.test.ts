@@ -143,6 +143,20 @@ describe('findLinks', () => {
         href: 'https://medium.com/@user',
       },
     ]);
+    assert.deepEqual(findLinks('example.com/search?q=@user and example.com/page#@top'), [
+      {
+        start: 0,
+        end: 26,
+        text: 'example.com/search?q=@user',
+        href: 'https://example.com/search?q=@user',
+      },
+      {
+        start: 31,
+        end: 52,
+        text: 'example.com/page#@top',
+        href: 'https://example.com/page#@top',
+      },
+    ]);
   });
 
   it('handles explicit URL boundaries after labels and comma/semicolon separators', () => {
@@ -197,9 +211,11 @@ describe('findLinks', () => {
       },
     ]);
 
-    // Repeated bare domains with no spaces (with and without commas / '@')
+    // Repeated bare domains and long delimiter-free tokens before '@'
     assert.ok(Array.isArray(findLinks('a.com.'.repeat(20_000))));
     assert.equal(findLinks(`${'a.com,'.repeat(20_000)}me@example.com`).length, 20_000);
+    assert.deepEqual(findLinks(`${'a'.repeat(50_000)}@example.com`), []);
+    assert.deepEqual(findLinks(`${'a'.repeat(50_000)} @example.com`), []);
   });
 
   it('does not link javascript:, data:, ftp:, or other unsafe/non-http schemes', () => {

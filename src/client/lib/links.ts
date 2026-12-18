@@ -33,33 +33,68 @@ const URL_RE = new RegExp(
 );
 
 const UNSAFE_SCHEME_PREFIX_RE = /(?:^|[^a-z0-9])(?:javascript|data|vbscript|mailto|file|ftp)$/i;
-const AT_RUN_RE = /[^\s,;<>()[\]"']*@[^\s,;<>()[\]"']*/g;
 const TRAILING_PUNCT = new Set(['.', ',', ';', ':', '!', '?', "'", '"', '”', '’']);
 
 interface AtRun {
   start: number;
   end: number;
   firstAt: number;
-  /** True when any '@' in the run is not immediately preceded by '/' (i.e. email-like, not a '/@handle' path). */
+  /** True when an '@' appears before any '?'/'#' and is not immediately preceded by '/'. */
   hasEmailAt: boolean;
 }
 
-/** Collects all '@' runs in one linear pass over text so email filtering is O(n) overall. */
+function isRunDelimiter(code: number): boolean {
+  if (code <= 32) return true;
+  switch (code) {
+    case 34: // "
+    case 39: // '
+    case 40: // (
+    case 41: // )
+    case 44: // ,
+    case 59: // ;
+    case 60: // <
+    case 62: // >
+    case 91: // [
+    case 93: // ]
+    case 160: // nbsp
+      return true;
+    default:
+      return code > 127 && /\s/.test(String.fromCharCode(code));
+  }
+}
+
+/** Collects all '@' runs in one linear left-to-right scan (no regex backtracking). */
 function findAtRuns(text: string): AtRun[] {
   if (!text.includes('@')) return [];
   const runs: AtRun[] = [];
-  for (const match of text.matchAll(AT_RUN_RE)) {
-    const start = match.index ?? 0;
-    const raw = match[0];
+  const len = text.length;
+  let i = 0;
+
+  while (i < len) {
+    while (i < len && isRunDelimiter(text.charCodeAt(i))) i++;
+    if (i >= len) break;
+
+    const start = i;
     let firstAt = -1;
     let hasEmailAt = false;
-    for (let i = 0; i < raw.length; i++) {
-      if (raw[i] === '@') {
-        if (firstAt === -1) firstAt = start + i;
-        if (i === 0 || raw[i - 1] !== '/') hasEmailAt = true;
+    let seenQueryOrHash = false;
+
+    while (i < len && !isRunDelimiter(text.charCodeAt(i))) {
+      const code = text.charCodeAt(i);
+      if (code === 63 || code === 35) {
+        seenQueryOrHash = true;
+      } else if (code === 64) {
+        if (firstAt === -1) firstAt = i;
+        if (!seenQueryOrHash && (i === start || text.charCodeAt(i - 1) !== 47)) {
+          hasEmailAt = true;
+        }
       }
+      i++;
     }
-    runs.push({ start, end: start + raw.length, firstAt, hasEmailAt });
+
+    if (firstAt !== -1) {
+      runs.push({ start, end: i, firstAt, hasEmailAt });
+    }
   }
   return runs;
 }
