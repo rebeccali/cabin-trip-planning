@@ -210,7 +210,7 @@ function ScheduleLine({
         onClick={() => setEditing(formatScheduleEntry(item))}
         aria-label={`Edit ${item.text}`}
         title="Edit"
-        className="p-0.5 rounded text-[#85918A] opacity-0 group-hover:opacity-100 focus:opacity-100 hover:text-[var(--c-accent)] cursor-pointer shrink-0"
+        className="p-0.5 rounded text-[#85918A] [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 [@media(hover:hover)]:focus:opacity-100 focus:opacity-100 hover:text-[var(--c-accent)] cursor-pointer shrink-0"
       >
         <Pencil className="w-3 h-3" />
       </button>

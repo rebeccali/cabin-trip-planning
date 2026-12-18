@@ -124,23 +124,71 @@ describe('findLinks', () => {
     ]);
   });
 
-  it('does not link email addresses', () => {
+  it('does not link email addresses, including slash-containing ones, while allowing /@handle paths', () => {
     assert.deepEqual(findLinks('Email me@example.com or alice.smith+tag@sub.example.org'), []);
     assert.deepEqual(findLinks('Contact john.co@gmail.com or mailto:bob@example.com'), []);
     assert.deepEqual(findLinks('www.example.com@evil.org and example.com!foo@example.org'), []);
-    assert.deepEqual(findLinks('Profile medium.com/@alice'), [
+    assert.deepEqual(findLinks('foo/bar@example.com and me@example.com/x and x.com/a@b.com'), []);
+    assert.deepEqual(findLinks('Profile medium.com/@user and https://medium.com/@user'), [
       {
         start: 8,
-        end: 25,
-        text: 'medium.com/@alice',
-        href: 'https://medium.com/@alice',
+        end: 24,
+        text: 'medium.com/@user',
+        href: 'https://medium.com/@user',
+      },
+      {
+        start: 29,
+        end: 53,
+        text: 'https://medium.com/@user',
+        href: 'https://medium.com/@user',
       },
     ]);
   });
 
-  it('handles very long trailing punctuation runs in linear time', () => {
-    const input = `https://x.com/${')'.repeat(50_000)}`;
-    assert.deepEqual(findLinks(input), [
+  it('handles explicit URL boundaries after labels and comma/semicolon separators', () => {
+    assert.deepEqual(findLinks('Map:https://example.com'), [
+      {
+        start: 4,
+        end: 23,
+        text: 'https://example.com',
+        href: 'https://example.com/',
+      },
+    ]);
+
+    assert.deepEqual(findLinks('https://a.com,https://b.com;http://c.org'), [
+      {
+        start: 0,
+        end: 13,
+        text: 'https://a.com',
+        href: 'https://a.com/',
+      },
+      {
+        start: 14,
+        end: 27,
+        text: 'https://b.com',
+        href: 'https://b.com/',
+      },
+      {
+        start: 28,
+        end: 40,
+        text: 'http://c.org',
+        href: 'http://c.org/',
+      },
+    ]);
+
+    assert.deepEqual(findLinks('https://www.google.com/maps/@39.3,-120.2,12z'), [
+      {
+        start: 0,
+        end: 44,
+        text: 'https://www.google.com/maps/@39.3,-120.2,12z',
+        href: 'https://www.google.com/maps/@39.3,-120.2,12z',
+      },
+    ]);
+  });
+
+  it('handles very long inputs without quadratic slowdown', () => {
+    const parens = `https://x.com/${')'.repeat(50_000)}`;
+    assert.deepEqual(findLinks(parens), [
       {
         start: 0,
         end: 14,
@@ -148,11 +196,16 @@ describe('findLinks', () => {
         href: 'https://x.com/',
       },
     ]);
+
+    // Repeated bare domains with no spaces (with and without commas / '@')
+    assert.ok(Array.isArray(findLinks('a.com.'.repeat(20_000))));
+    assert.equal(findLinks(`${'a.com,'.repeat(20_000)}me@example.com`).length, 20_000);
   });
 
   it('does not link javascript:, data:, ftp:, or other unsafe/non-http schemes', () => {
     assert.deepEqual(findLinks('javascript:alert(1)'), []);
     assert.deepEqual(findLinks('javascript:example.com'), []);
+    assert.deepEqual(findLinks('javascript:https://example.com'), []);
     assert.deepEqual(findLinks('javascript://example.com/%0aalert(1)'), []);
     assert.deepEqual(findLinks('data:text/html,<script>alert(1)</script>'), []);
     assert.deepEqual(findLinks('ftp://example.com/file'), []);

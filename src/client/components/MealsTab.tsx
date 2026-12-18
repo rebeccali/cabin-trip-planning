@@ -1158,7 +1158,7 @@ function MealRowDesktop({
               onClick={() => setEditingLabel(true)}
               aria-label={`Edit ${m.mealLabel}`}
               title="Edit meal label"
-              className="p-1 rounded text-[#85918A] opacity-0 group-hover:opacity-100 focus:opacity-100 hover:text-[var(--c-accent)] cursor-pointer shrink-0"
+              className="p-1 rounded text-[#85918A] [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 [@media(hover:hover)]:focus:opacity-100 focus:opacity-100 hover:text-[var(--c-accent)] cursor-pointer shrink-0"
             >
               <Pencil className="w-3 h-3" />
             </button>

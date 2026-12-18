@@ -12,19 +12,57 @@ export interface TextLink {
 const COMMON_TLDS = 'com|org|net|edu|gov|io|co|us|uk|ca|nz|au|app|dev';
 
 /**
- * Matches http(s):// URLs, www. URLs, and bare domains ending in a common TLD
- * (not part of an email address or non-http scheme like javascript:).
+ * Matches non-whitespace URL body chars, stopping before a ',' or ';' that is
+ * immediately followed by another explicit http(s):// URL (e.g. https://a.com,https://b.com).
+ */
+const URL_TAIL = `(?:(?![,;]https?:\\/\\/)[^\\s<>"])`;
+
+/**
+ * Matches:
+ * 1. Explicit http(s):// URLs (allowed after ':', '(', '[', quotes, ',', ';', etc.)
+ * 2. www.<host> URLs with at least one dot after www.
+ * 3. Bare domains ending in a common TLD.
  */
 const URL_RE = new RegExp(
-  `(?<![a-z0-9_@./:\\\\-])(` +
-    `https?:\\/\\/[^\\s<>"]+` +
-    `|www\\.[a-z0-9-]+(?:\\.[a-z0-9-]+)+[^\\s<>"]*` +
-    `|(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.)+(?:${COMMON_TLDS})(?![a-z0-9_@+-]|\\.[a-z0-9])(?::\\d+)?(?:[/?#][^\\s<>"]*)?` +
+  `(?<![a-z0-9_@./\\\\-])https?:\\/\\/${URL_TAIL}+` +
+    `|(?<![a-z0-9_@./:\\\\-])(?:` +
+    `www\\.[a-z0-9-]+(?:\\.[a-z0-9-]+)+${URL_TAIL}*` +
+    `|(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.)+(?:${COMMON_TLDS})(?![a-z0-9_@+-]|\\.[a-z0-9])(?::\\d+)?(?:[/?#]${URL_TAIL}*)?` +
     `)`,
   'gi',
 );
 
+const UNSAFE_SCHEME_PREFIX_RE = /(?:^|[^a-z0-9])(?:javascript|data|vbscript|mailto|file|ftp)$/i;
+const AT_RUN_RE = /[^\s,;<>()[\]"']*@[^\s,;<>()[\]"']*/g;
 const TRAILING_PUNCT = new Set(['.', ',', ';', ':', '!', '?', "'", '"', '”', '’']);
+
+interface AtRun {
+  start: number;
+  end: number;
+  firstAt: number;
+  /** True when any '@' in the run is not immediately preceded by '/' (i.e. email-like, not a '/@handle' path). */
+  hasEmailAt: boolean;
+}
+
+/** Collects all '@' runs in one linear pass over text so email filtering is O(n) overall. */
+function findAtRuns(text: string): AtRun[] {
+  if (!text.includes('@')) return [];
+  const runs: AtRun[] = [];
+  for (const match of text.matchAll(AT_RUN_RE)) {
+    const start = match.index ?? 0;
+    const raw = match[0];
+    let firstAt = -1;
+    let hasEmailAt = false;
+    for (let i = 0; i < raw.length; i++) {
+      if (raw[i] === '@') {
+        if (firstAt === -1) firstAt = start + i;
+        if (i === 0 || raw[i - 1] !== '/') hasEmailAt = true;
+      }
+    }
+    runs.push({ start, end: start + raw.length, firstAt, hasEmailAt });
+  }
+  return runs;
+}
 
 /** Drops trailing punctuation and unbalanced closing brackets in linear time. */
 function trimUrl(raw: string): string {
@@ -62,31 +100,34 @@ function trimUrl(raw: string): string {
   return end === raw.length ? raw : raw.slice(0, end);
 }
 
-/** Returns true if the whitespace-delimited token containing [start, end) has '@' before any '/?#'. */
-function isEmailLikeToken(text: string, start: number, end: number): boolean {
-  let tokenStart = start;
-  while (tokenStart > 0 && !/\s/.test(text[tokenStart - 1]!)) tokenStart--;
-  let tokenEnd = end;
-  while (tokenEnd < text.length && !/\s/.test(text[tokenEnd]!)) tokenEnd++;
-  for (let i = tokenStart; i < tokenEnd; i++) {
-    const ch = text[i];
-    if (i >= start && (ch === '/' || ch === '?' || ch === '#')) return false;
-    if (ch === '@') return true;
-  }
-  return false;
-}
-
 /** Finds all safe clickable links in plain text, preserving their exact positions and typed text. */
 export function findLinks(text: string): TextLink[] {
   if (!text) return [];
+  const atRuns = findAtRuns(text);
+  let atIdx = 0;
   const links: TextLink[] = [];
+
   for (const match of text.matchAll(URL_RE)) {
     const start = match.index ?? 0;
     const url = trimUrl(match[0]);
     if (!url) continue;
     const end = start + url.length;
     const hasScheme = /^https?:\/\//i.test(url);
-    if (!hasScheme && isEmailLikeToken(text, start, end)) continue;
+
+    // Allow labels like "Map:https://example.com" while rejecting "javascript:https://...".
+    if (hasScheme && start > 0 && text[start - 1] === ':') {
+      const beforeColon = text.slice(Math.max(0, start - 16), start - 1);
+      if (UNSAFE_SCHEME_PREFIX_RE.test(beforeColon)) continue;
+    }
+
+    // Advance pointer over precomputed '@' runs in amortized O(1).
+    while (atIdx < atRuns.length && atRuns[atIdx]!.end <= start) atIdx++;
+    const run = atIdx < atRuns.length && atRuns[atIdx]!.start < end ? atRuns[atIdx]! : null;
+    if (run) {
+      if (run.firstAt < start) continue;
+      if (!hasScheme && run.hasEmailAt) continue;
+    }
+
     const href = safeHref(hasScheme ? url : `https://${url}`);
     if (!href) continue;
     links.push({ start, end, text: url, href });
