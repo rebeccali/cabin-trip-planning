@@ -1,18 +1,7 @@
 import React from 'react';
-import { safeHref } from '../lib/format';
+import { findLinks } from '../lib/links';
 
-const URL_RE = /\b(?:https?:\/\/|www\.)[^\s<>"]+/gi;
-
-/** Drops trailing punctuation that is almost never part of a pasted link. */
-function trimUrl(raw: string): string {
-  let url = raw.replace(/[.,;:!?'"]+$/, '');
-  while (url.endsWith(')') && (url.match(/\(/g)?.length ?? 0) < (url.match(/\)/g)?.length ?? 0)) {
-    url = url.slice(0, -1);
-  }
-  return url;
-}
-
-/** Plain text with http(s) and www. links made clickable. Line breaks are kept. */
+/** Plain text with http(s), www., and bare-domain links made clickable. Line breaks are kept. */
 export function LinkifiedText({
   text,
   className = '',
@@ -27,27 +16,54 @@ export function LinkifiedText({
 }) {
   const parts: React.ReactNode[] = [];
   let last = 0;
-  for (const match of text.matchAll(URL_RE)) {
-    const start = match.index ?? 0;
-    const url = trimUrl(match[0]);
-    const href = safeHref(url.startsWith('www.') ? `https://${url}` : url);
-    if (!href) continue;
-    if (start > last) parts.push(<React.Fragment key={`t${last}`}>{renderText(text.slice(last, start))}</React.Fragment>);
+  for (const link of findLinks(text)) {
+    if (link.start > last) {
+      parts.push(
+        <React.Fragment key={`t${last}`}>{renderText(text.slice(last, link.start))}</React.Fragment>,
+      );
+    }
     parts.push(
       <a
-        key={start}
-        href={href}
+        key={link.start}
+        href={link.href}
         target="_blank"
         rel="noopener noreferrer"
+        onClick={(e) => e.stopPropagation()}
         className="text-[var(--c-accent)] underline underline-offset-2 break-all hover:opacity-80"
       >
-        {url}
+        {link.text}
       </a>,
     );
-    last = start + url.length;
+    last = link.end;
   }
-  if (last < text.length) parts.push(<React.Fragment key={`t${last}`}>{renderText(text.slice(last))}</React.Fragment>);
+  if (last < text.length) {
+    parts.push(<React.Fragment key={`t${last}`}>{renderText(text.slice(last))}</React.Fragment>);
+  }
 
   if (inline) return <span className={className}>{parts}</span>;
   return <div className={`whitespace-pre-wrap break-words ${className}`}>{parts}</div>;
+}
+
+/**
+ * Renders clickable links found in an always-mounted input/textarea value as a
+ * compact wrapping row directly below the field. Renders nothing when no links exist.
+ */
+export function FieldLinks({ text, className = '' }: { text: string; className?: string }) {
+  const links = findLinks(text);
+  if (links.length === 0) return null;
+  return (
+    <div className={`flex flex-wrap gap-x-2 gap-y-0.5 text-xs leading-snug ${className}`}>
+      {links.map((link) => (
+        <a
+          key={link.start}
+          href={link.href}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="text-[var(--c-accent)] underline underline-offset-2 break-all hover:opacity-80"
+        >
+          {link.text}
+        </a>
+      ))}
+    </div>
+  );
 }

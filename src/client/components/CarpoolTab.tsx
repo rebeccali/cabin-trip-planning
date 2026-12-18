@@ -3,6 +3,7 @@ import { ArrowLeftRight, Car, Check, Copy, Plus, Trash2, Users, X } from 'lucide
 import type { CarDirection, CarRider, Carpool, TripState } from '../../shared/types.js';
 import { api, ApiError } from '../lib/api';
 import { carColorSlots, legRoster } from '../lib/names';
+import { FieldLinks } from './LinkifiedText';
 
 interface CarpoolTabProps {
   state: TripState;
@@ -434,16 +435,19 @@ function SeatName({ ed, i, r }: { ed: CarEditor; i: number; r: CarRider }) {
 
 function SeatNote({ ed, i, r }: { ed: CarEditor; i: number; r: CarRider }) {
   return (
-    <input
-      type="text"
-      value={r.note}
-      maxLength={500}
-      onChange={(e) => ed.setRider(i, { note: e.target.value })}
-      onBlur={ed.saveIfChanged}
-      placeholder={i === 0 ? ed.leg.notePlaceholder : ''}
-      aria-label={`${i === 0 ? 'Driver' : `Seat ${i + 1}`} ${ed.leg.noteLabel.toLowerCase()}`}
-      className={`${tightInput} text-[13px] text-[#57645C]`}
-    />
+    <div className="min-w-0">
+      <input
+        type="text"
+        value={r.note}
+        maxLength={500}
+        onChange={(e) => ed.setRider(i, { note: e.target.value })}
+        onBlur={ed.saveIfChanged}
+        placeholder={i === 0 ? ed.leg.notePlaceholder : ''}
+        aria-label={`${i === 0 ? 'Driver' : `Seat ${i + 1}`} ${ed.leg.noteLabel.toLowerCase()}`}
+        className={`${tightInput} text-[13px] text-[#57645C]`}
+      />
+      <FieldLinks text={r.note} className="px-1.5 pb-0.5" />
+    </div>
   );
 }
 
@@ -547,17 +551,20 @@ function CarTableGroup({
               aria-label="Car name"
               className={`${tightInput} font-semibold text-[var(--c-ink)] flex-1 sm:w-36 sm:flex-none`}
             />
-            <input
-              type="text"
-              value={ed.notes}
-              maxLength={4000}
-              onChange={(e) => ed.setNotes(e.target.value)}
-              onBlur={ed.saveIfChanged}
-              placeholder="Car notes…"
-              aria-label={`${label} notes`}
-              title={ed.notes}
-              className={`${tightInput} text-xs text-[#57645C] order-last basis-full pl-6 sm:order-none sm:basis-0 sm:flex-1 sm:pl-1.5`}
-            />
+            <div className="min-w-0 order-last basis-full pl-6 sm:order-none sm:basis-0 sm:flex-1 sm:pl-0">
+              <input
+                type="text"
+                value={ed.notes}
+                maxLength={4000}
+                onChange={(e) => ed.setNotes(e.target.value)}
+                onBlur={ed.saveIfChanged}
+                placeholder="Car notes…"
+                aria-label={`${label} notes`}
+                title={ed.notes}
+                className={`${tightInput} text-xs text-[#57645C]`}
+              />
+              <FieldLinks text={ed.notes} className="px-1.5 pb-0.5" />
+            </div>
             <span className="text-[11px] tabular-nums text-[#85918A] shrink-0">
               {ed.filled}/{ed.riders.length}
             </span>

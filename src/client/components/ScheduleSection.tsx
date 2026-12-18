@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { X } from 'lucide-react';
+import { Pencil, X } from 'lucide-react';
 import type { ScheduleItem, TripState } from '../../shared/types.js';
 import { formatShortMealDate } from '../../shared/recipes.js';
 import {
@@ -9,6 +9,7 @@ import {
   tripDays,
 } from '../../shared/schedule.js';
 import { api, ApiError } from '../lib/api';
+import { LinkifiedText } from './LinkifiedText';
 
 const lineInput =
   'w-full min-w-0 bg-transparent rounded px-1 py-0.5 text-[13px] leading-snug placeholder:text-[#A3ACA6] hover:bg-[var(--c-surface)] focus:bg-white focus:outline-none focus:ring-1 focus:ring-[var(--c-accent)]';
@@ -189,19 +190,29 @@ function ScheduleLine({
   }
 
   return (
-    <li>
-      <button
-        type="button"
-        onClick={() => setEditing(formatScheduleEntry(item))}
-        title="Edit"
-        className="w-full text-left rounded px-1 py-0.5 text-[13px] leading-snug text-[var(--c-ink)] hover:bg-[var(--c-surface)] cursor-text break-words"
+    <li className="group flex items-start gap-0.5 rounded px-1 py-0.5 hover:bg-[var(--c-surface)]">
+      <div
+        onClick={(e) => {
+          if ((e.target as HTMLElement).closest('a')) return;
+          setEditing(formatScheduleEntry(item));
+        }}
+        className="min-w-0 flex-1 text-[13px] leading-snug text-[var(--c-ink)] cursor-text break-words"
       >
         {item.time && (
           <span className="mr-1 text-[11px] font-semibold tabular-nums text-[var(--c-accent)]">
             {item.time}
           </span>
         )}
-        {item.text}
+        <LinkifiedText inline text={item.text} />
+      </div>
+      <button
+        type="button"
+        onClick={() => setEditing(formatScheduleEntry(item))}
+        aria-label={`Edit ${item.text}`}
+        title="Edit"
+        className="p-0.5 rounded text-[#85918A] [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 [@media(hover:hover)]:focus:opacity-100 focus:opacity-100 hover:text-[var(--c-accent)] cursor-pointer shrink-0"
+      >
+        <Pencil className="w-3 h-3" />
       </button>
     </li>
   );

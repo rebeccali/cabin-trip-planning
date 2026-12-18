@@ -17,6 +17,7 @@ import {
 import type { AuthMeResponse, TripSummary } from '../../shared/types.js';
 import { api, ApiError } from '../lib/api';
 import { formatDateRange, slugifyTitle } from '../lib/format';
+import { LinkifiedText } from '../components/LinkifiedText';
 
 interface AdminPageProps {
   navigate: (to: string) => void;
@@ -497,7 +498,9 @@ export function AdminPage({ navigate }: AdminPageProps) {
                     {trip.address && (
                       <p className="mt-2.5 text-xs text-[#57645C] flex items-center gap-1.5">
                         <MapPin className="w-3.5 h-3.5 text-[#B85D3B] shrink-0" />
-                        <span className="truncate">{trip.address}</span>
+                        <span className="truncate">
+                          <LinkifiedText inline text={trip.address} />
+                        </span>
                       </p>
                     )}
 

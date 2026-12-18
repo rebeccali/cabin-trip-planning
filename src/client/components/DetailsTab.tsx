@@ -27,6 +27,7 @@ import {
   googleMapsUrl,
   safeHref,
 } from '../lib/format';
+import { FieldLinks, LinkifiedText } from './LinkifiedText';
 
 interface DetailsTabProps {
   state: TripState;
@@ -139,7 +140,7 @@ export function DetailsTab({ state, onRefresh, navigate }: DetailsTabProps) {
                 <Star className="w-3.5 h-3.5 fill-current" /> Chosen Stay
               </div>
               <h2 className="text-2xl sm:text-3xl font-semibold text-[var(--c-ink)] break-words">
-                {chosenStay.name}
+                <LinkifiedText inline text={chosenStay.name} />
               </h2>
             </div>
 
@@ -183,12 +184,12 @@ export function DetailsTab({ state, onRefresh, navigate }: DetailsTabProps) {
             {chosenStay && (
               <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs sm:text-sm text-[#35483E]">
                 {chosenStay.location && (
-                  <span className="inline-flex items-center gap-1 font-medium">
+                  <span className="inline-flex items-center gap-1 font-medium break-words">
                     <MapPin className="w-3.5 h-3.5 text-[var(--c-highlight)] shrink-0" />
-                    {chosenStay.location}
+                    <LinkifiedText inline text={chosenStay.location} />
                     {chosenStay.distanceFromOrigin && (
                       <span className="text-[#6B7770] font-normal">
-                        ({chosenStay.distanceFromOrigin})
+                        (<LinkifiedText inline text={chosenStay.distanceFromOrigin} />)
                       </span>
                     )}
                   </span>
@@ -234,10 +235,14 @@ export function DetailsTab({ state, onRefresh, navigate }: DetailsTabProps) {
             {(chosenStay?.notes || trip.logisticsNotes) && (
               <div className="space-y-1 text-xs sm:text-sm text-[#4F5D55]">
                 {chosenStay?.notes && (
-                  <p className="whitespace-pre-wrap leading-relaxed">{chosenStay.notes}</p>
+                  <p className="whitespace-pre-wrap break-words leading-relaxed">
+                    <LinkifiedText inline text={chosenStay.notes} />
+                  </p>
                 )}
                 {trip.logisticsNotes && (
-                  <p className="whitespace-pre-wrap leading-relaxed">{trip.logisticsNotes}</p>
+                  <p className="whitespace-pre-wrap break-words leading-relaxed">
+                    <LinkifiedText inline text={trip.logisticsNotes} />
+                  </p>
                 )}
               </div>
             )}
@@ -627,17 +632,20 @@ function PersonRow({
       </div>
 
       {/* Contact, Venmo, Dietary first */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 lg:flex lg:flex-1 lg:items-center gap-2 min-w-0">
-        <div className="flex items-center gap-1.5 lg:flex-1 rounded-lg border border-[#E5DEC9] bg-white px-2.5 py-1.5 min-w-0">
-          <Phone className="w-3.5 h-3.5 text-[#85918A] shrink-0" />
-          <input
-            type="text"
-            value={contact}
-            onChange={(e) => setContact(e.target.value)}
-            onBlur={handleFieldBlur}
-            placeholder="Phone / email"
-            className="w-full min-w-0 bg-transparent text-xs text-[var(--c-ink)] focus:outline-none"
-          />
+      <div className="grid grid-cols-1 sm:grid-cols-3 lg:flex lg:flex-1 lg:items-start gap-2 min-w-0">
+        <div className="lg:flex-1 min-w-0">
+          <div className="flex items-center gap-1.5 rounded-lg border border-[#E5DEC9] bg-white px-2.5 py-1.5 min-w-0">
+            <Phone className="w-3.5 h-3.5 text-[#85918A] shrink-0" />
+            <input
+              type="text"
+              value={contact}
+              onChange={(e) => setContact(e.target.value)}
+              onBlur={handleFieldBlur}
+              placeholder="Phone / email"
+              className="w-full min-w-0 bg-transparent text-xs text-[var(--c-ink)] focus:outline-none"
+            />
+          </div>
+          <FieldLinks text={contact} className="mt-1 px-1" />
         </div>
         <div className="flex items-center lg:w-32 shrink-0 rounded-lg border border-[#E5DEC9] bg-white px-2.5 py-1.5">
           <span className="text-xs text-[#85918A] mr-0.5">@</span>
@@ -650,16 +658,19 @@ function PersonRow({
             className="w-full min-w-0 bg-transparent text-xs text-[var(--c-ink)] focus:outline-none"
           />
         </div>
-        <div className="flex items-center gap-1.5 lg:flex-1 rounded-lg border border-[#E5DEC9] bg-white px-2.5 py-1.5 min-w-0">
-          <Utensils className="w-3.5 h-3.5 text-[var(--c-highlight)] shrink-0" />
-          <input
-            type="text"
-            value={dietary}
-            onChange={(e) => setDietary(e.target.value)}
-            onBlur={handleFieldBlur}
-            placeholder="Dietary"
-            className="w-full min-w-0 bg-transparent text-xs text-[var(--c-ink)] focus:outline-none"
-          />
+        <div className="lg:flex-1 min-w-0">
+          <div className="flex items-center gap-1.5 rounded-lg border border-[#E5DEC9] bg-white px-2.5 py-1.5 min-w-0">
+            <Utensils className="w-3.5 h-3.5 text-[var(--c-highlight)] shrink-0" />
+            <input
+              type="text"
+              value={dietary}
+              onChange={(e) => setDietary(e.target.value)}
+              onBlur={handleFieldBlur}
+              placeholder="Dietary"
+              className="w-full min-w-0 bg-transparent text-xs text-[var(--c-ink)] focus:outline-none"
+            />
+          </div>
+          <FieldLinks text={dietary} className="mt-1 px-1" />
         </div>
       </div>
 

@@ -218,7 +218,7 @@ function ActivityRow({
                 act.done ? 'line-through text-[#8D9791]' : 'text-[var(--c-ink)]'
               }`}
             >
-              {act.text}
+              <LinkifiedText inline text={act.text} />
             </p>
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mt-1 text-xs text-[#6B7770]">
               {href && (

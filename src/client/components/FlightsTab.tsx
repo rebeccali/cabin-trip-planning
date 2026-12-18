@@ -2,6 +2,8 @@ import { useRef, useState } from 'react';
 import { Check, ExternalLink, Plus, Trash2, Sparkles } from 'lucide-react';
 import type { Flight, FlightInput, TripState } from '../../shared/types.js';
 import { api } from '../lib/api';
+import { safeHref } from '../lib/format';
+import { LinkifiedText } from './LinkifiedText';
 
 const primary =
   'inline-flex items-center justify-center gap-1.5 rounded-xl bg-[var(--c-accent)] text-white px-4 py-2 text-sm font-medium cursor-pointer disabled:opacity-50';
@@ -38,6 +40,7 @@ function Itinerary({ flight: f }: { flight: Flight }) {
     .map((s) => s.trim())
     .filter(Boolean);
   const route = [f.origin || 'TBD', ...stops, f.destination || 'TBD'].join(' → ');
+  const href = safeHref(f.url);
   return (
     <div className="space-y-2">
       <div className="flex flex-wrap justify-between items-baseline gap-x-3">
@@ -63,11 +66,11 @@ function Itinerary({ flight: f }: { flight: Flight }) {
           </span>
         )}
         {f.airlines && <span>{f.airlines}</span>}
-        {f.url ? (
+        {href ? (
           <a
-            href={f.url}
+            href={href}
             target="_blank"
-            rel="noreferrer"
+            rel="noopener noreferrer"
             className="text-[var(--c-accent)] underline"
           >
             {f.flightNumber || 'Flight link'} <ExternalLink className="inline" size={12} />
@@ -112,7 +115,11 @@ export function FlightList({ flights, people }: Pick<TripState, 'flights' | 'peo
                     <span className="text-xs text-[#6B7770]">No travelers tagged</span>
                   )}
                 </div>
-                {f.notes && <p className="whitespace-pre-wrap">{f.notes}</p>}
+                {f.notes && (
+                  <p className="whitespace-pre-wrap break-words">
+                    <LinkifiedText inline text={f.notes} />
+                  </p>
+                )}
               </article>
             ))}
           </section>
@@ -231,7 +238,9 @@ export function FlightsTab({ state, onRefresh }: Props) {
                       .map((p) => p.name)
                       .join(', ') || 'No travelers tagged'}
                     {f.notes && (
-                      <p className="text-xs whitespace-pre-wrap text-[#57645C] mt-1">{f.notes}</p>
+                      <p className="text-xs whitespace-pre-wrap break-words text-[#57645C] mt-1">
+                        <LinkifiedText inline text={f.notes} />
+                      </p>
                     )}
                   </td>
                   <td className="col-span-2">

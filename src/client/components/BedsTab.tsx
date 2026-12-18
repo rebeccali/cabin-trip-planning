@@ -2,6 +2,7 @@ import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Plus, X } from 'lucide-react';
 import type { BedsTable, TripState } from '../../shared/types.js';
 import { api, ApiError } from '../lib/api';
+import { FieldLinks } from './LinkifiedText';
 
 interface BedsTabProps {
   state: TripState;
@@ -154,15 +155,18 @@ export function BedsTab({ state, onRefresh }: BedsTabProps) {
               {table.columns.map((col, c) => (
                 <th key={c} className="relative p-0.5 text-left align-top font-semibold border-r border-[var(--c-border)]">
                   <div className="flex items-start gap-0.5 pr-1.5">
-                    <WrapCell
-                      value={col}
-                      maxLength={80}
-                      onChange={(e) => setHeader(c, e.target.value)}
-                      onBlur={saveIfChanged}
-                      placeholder="Column"
-                      aria-label={`Column ${c + 1} heading`}
-                      className={`${cellCls} font-semibold text-[var(--c-ink)]`}
-                    />
+                    <div className="min-w-0 flex-1">
+                      <WrapCell
+                        value={col}
+                        maxLength={80}
+                        onChange={(e) => setHeader(c, e.target.value)}
+                        onBlur={saveIfChanged}
+                        placeholder="Column"
+                        aria-label={`Column ${c + 1} heading`}
+                        className={`${cellCls} font-semibold text-[var(--c-ink)]`}
+                      />
+                      <FieldLinks text={col} className="px-1.5 pb-1 font-normal" />
+                    </div>
                     {table.columns.length > 1 && (
                       <button
                         type="button"
@@ -219,6 +223,7 @@ export function BedsTab({ state, onRefresh }: BedsTabProps) {
                       aria-label={`${table.columns[c] || `Column ${c + 1}`}, row ${r + 1}`}
                       className={cellCls}
                     />
+                    <FieldLinks text={cell} className="px-1.5 pb-1" />
                   </td>
                 ))}
                 <td className="p-0.5 align-top">

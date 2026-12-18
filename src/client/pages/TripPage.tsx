@@ -31,6 +31,7 @@ import { ExpensesTab } from '../components/ExpensesTab';
 import { MealsTab } from '../components/MealsTab';
 import { PackingTab, packingItemCount } from '../components/PackingTab';
 import { StaysTab } from '../components/StaysTab';
+import { LinkifiedText } from '../components/LinkifiedText';
 
 export type TripTab =
   | 'flights'
@@ -335,7 +336,7 @@ export function TripPage({ slug, activeTab, navigate }: TripPageProps) {
               </div>
               <div className="min-w-0">
                 <h1 className="text-xl sm:text-2xl font-semibold text-[var(--c-ink)] truncate leading-tight">
-                  {state.trip.title}
+                  <LinkifiedText inline text={state.trip.title} />
                 </h1>
                 <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-[#6B7770] mt-0.5">
                   <span className="inline-flex items-center gap-1">
@@ -345,7 +346,7 @@ export function TripPage({ slug, activeTab, navigate }: TripPageProps) {
                   {(state.trip.address || chosenStay?.location) && (
                     <span className="inline-flex items-center gap-1 truncate max-w-[260px]">
                       <MapPin className="w-3 h-3 text-[var(--c-highlight)]" />
-                      {state.trip.address || chosenStay?.location}
+                      <LinkifiedText inline text={state.trip.address || chosenStay?.location || ''} />
                     </span>
                   )}
                 </div>
