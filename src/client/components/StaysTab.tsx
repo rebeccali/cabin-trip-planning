@@ -17,6 +17,7 @@ import {
 import type { Stay, StayExtractionResult, TripState, TriStateBool } from '../../shared/types.js';
 import { api, ApiError } from '../lib/api';
 import { formatMoney, parseDollarsToCents, safeHref } from '../lib/format';
+import { LinkifiedText } from './LinkifiedText';
 
 interface StaysTabProps {
   state: TripState;
@@ -379,8 +380,8 @@ export function StaysTab({ state, onRefresh, navigate }: StaysTabProps) {
                 </button>
               </div>
               {form.aiSummary && (
-                <p className="text-xs text-[var(--c-accent)] bg-white/80 rounded-lg px-3 py-2 border border-[#D7E4DD]">
-                  {form.aiSummary}
+                <p className="text-xs text-[var(--c-accent)] bg-white/80 rounded-lg px-3 py-2 border border-[#D7E4DD] break-words">
+                  <LinkifiedText inline text={form.aiSummary} />
                 </p>
               )}
             </div>
@@ -706,7 +707,9 @@ export function StaysTab({ state, onRefresh, navigate }: StaysTabProps) {
                     <tr key={stay.id} className="align-top transition-colors">
                       <td className="py-3.5 pr-4 max-w-[260px]">
                         <div className="flex items-center gap-1.5 flex-wrap">
-                          <span className="font-semibold text-[var(--c-ink)]">{stay.name}</span>
+                          <span className="font-semibold text-[var(--c-ink)] break-words">
+                            <LinkifiedText inline text={stay.name} />
+                          </span>
                           {href && (
                             <a
                               href={href}
@@ -720,8 +723,8 @@ export function StaysTab({ state, onRefresh, navigate }: StaysTabProps) {
                           )}
                         </div>
                         {stay.notes && (
-                          <p className="text-xs text-[#57645C] mt-1 leading-relaxed whitespace-pre-wrap">
-                            {stay.notes}
+                          <p className="text-xs text-[#57645C] mt-1 leading-relaxed whitespace-pre-wrap break-words">
+                            <LinkifiedText inline text={stay.notes} />
                           </p>
                         )}
                       </td>
@@ -747,12 +750,16 @@ export function StaysTab({ state, onRefresh, navigate }: StaysTabProps) {
                       </td>
 
                       <td className="py-3.5 px-3">
-                        <div className="text-xs font-medium text-[var(--c-ink)]">
-                          {stay.location || <span className="text-[#A3ACA6]">—</span>}
+                        <div className="text-xs font-medium text-[var(--c-ink)] break-words">
+                          {stay.location ? (
+                            <LinkifiedText inline text={stay.location} />
+                          ) : (
+                            <span className="text-[#A3ACA6]">—</span>
+                          )}
                         </div>
                         {stay.distanceFromOrigin && (
-                          <div className="text-xs text-[#6B7770] mt-0.5 tabular-nums">
-                            {stay.distanceFromOrigin}
+                          <div className="text-xs text-[#6B7770] mt-0.5 tabular-nums break-words">
+                            <LinkifiedText inline text={stay.distanceFromOrigin} />
                           </div>
                         )}
                       </td>
@@ -832,7 +839,9 @@ export function StaysTab({ state, onRefresh, navigate }: StaysTabProps) {
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
                       <div className="flex items-center gap-1.5 flex-wrap">
-                        <span className="font-semibold text-[var(--c-ink)]">{stay.name}</span>
+                        <span className="font-semibold text-[var(--c-ink)] break-words">
+                          <LinkifiedText inline text={stay.name} />
+                        </span>
                         {href && (
                           <a
                             href={href}
@@ -845,8 +854,11 @@ export function StaysTab({ state, onRefresh, navigate }: StaysTabProps) {
                         )}
                       </div>
                       {(stay.location || stay.distanceFromOrigin) && (
-                        <div className="text-xs text-[#6B7770] mt-0.5">
-                          {[stay.location, stay.distanceFromOrigin].filter(Boolean).join(' · ')}
+                        <div className="text-xs text-[#6B7770] mt-0.5 break-words">
+                          <LinkifiedText
+                            inline
+                            text={[stay.location, stay.distanceFromOrigin].filter(Boolean).join(' · ')}
+                          />
                         </div>
                       )}
                     </div>
@@ -868,7 +880,11 @@ export function StaysTab({ state, onRefresh, navigate }: StaysTabProps) {
                     <AmenityBadge label="Sauna" value={stay.hasSauna} />
                   </div>
 
-                  {stay.notes && <p className="text-xs text-[#57645C]">{stay.notes}</p>}
+                  {stay.notes && (
+                    <p className="text-xs text-[#57645C] whitespace-pre-wrap break-words leading-relaxed">
+                      <LinkifiedText inline text={stay.notes} />
+                    </p>
+                  )}
 
                   <div className="flex items-center gap-2 pt-1">
                     <button

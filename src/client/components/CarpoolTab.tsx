@@ -3,6 +3,7 @@ import { ArrowLeftRight, Car, Check, Copy, Plus, Trash2, Users, X } from 'lucide
 import type { CarDirection, CarRider, Carpool, TripState } from '../../shared/types.js';
 import { api, ApiError } from '../lib/api';
 import { carColorSlots, legRoster } from '../lib/names';
+import { LinkifiedInput } from './LinkifiedText';
 
 interface CarpoolTabProps {
   state: TripState;
@@ -434,7 +435,7 @@ function SeatName({ ed, i, r }: { ed: CarEditor; i: number; r: CarRider }) {
 
 function SeatNote({ ed, i, r }: { ed: CarEditor; i: number; r: CarRider }) {
   return (
-    <input
+    <LinkifiedInput
       type="text"
       value={r.note}
       maxLength={500}
@@ -547,7 +548,7 @@ function CarTableGroup({
               aria-label="Car name"
               className={`${tightInput} font-semibold text-[var(--c-ink)] flex-1 sm:w-36 sm:flex-none`}
             />
-            <input
+            <LinkifiedInput
               type="text"
               value={ed.notes}
               maxLength={4000}

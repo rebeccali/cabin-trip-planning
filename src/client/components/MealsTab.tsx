@@ -23,6 +23,7 @@ import {
 } from '../../shared/recipes.js';
 import type { Meal, Recipe, TripState } from '../../shared/types.js';
 import { api, ApiError } from '../lib/api';
+import { LinkifiedInput, LinkifiedText } from './LinkifiedText';
 
 interface MealsTabProps {
   state: TripState;
@@ -281,15 +282,16 @@ export function MealsTab({ state, onRefresh }: MealsTabProps) {
             {crewDietary.map((person) => (
               <span
                 key={`crew-${person.id}`}
-                className="inline-flex items-center gap-2 rounded-full bg-white pl-3 pr-1.5 py-1 text-xs text-[var(--c-ink)]"
+                className="inline-flex items-center gap-2 rounded-full bg-white pl-3 pr-1.5 py-1 text-xs text-[var(--c-ink)] max-w-full"
               >
-                <span>
-                  <strong className="text-[#8C4529]">{person.name}:</strong> {person.dietary}
+                <span className="min-w-0 break-words">
+                  <strong className="text-[#8C4529]">{person.name}:</strong>{' '}
+                  <LinkifiedText inline text={person.dietary} />
                 </span>
                 <button
                   type="button"
                   onClick={() => handleClearCrewDietary(person.id)}
-                  className="p-0.5 rounded-full hover:bg-[#F5E6D6] text-[#9C6C54] cursor-pointer"
+                  className="p-0.5 rounded-full hover:bg-[#F5E6D6] text-[#9C6C54] cursor-pointer shrink-0"
                   title="Clear"
                 >
                   <X className="w-3 h-3" />
@@ -299,15 +301,16 @@ export function MealsTab({ state, onRefresh }: MealsTabProps) {
             {dietaryRestrictions.map((item) => (
               <span
                 key={item.id}
-                className="inline-flex items-center gap-2 rounded-full bg-white pl-3 pr-1.5 py-1 text-xs text-[var(--c-ink)]"
+                className="inline-flex items-center gap-2 rounded-full bg-white pl-3 pr-1.5 py-1 text-xs text-[var(--c-ink)] max-w-full"
               >
-                <span>
-                  <strong className="text-[#8C4529]">{item.personName}:</strong> {item.restriction}
+                <span className="min-w-0 break-words">
+                  <strong className="text-[#8C4529]">{item.personName}:</strong>{' '}
+                  <LinkifiedText inline text={item.restriction} />
                 </span>
                 <button
                   type="button"
                   onClick={() => handleRemoveDietary(item.id)}
-                  className="p-0.5 rounded-full hover:bg-[#F5E6D6] text-[#9C6C54] cursor-pointer"
+                  className="p-0.5 rounded-full hover:bg-[#F5E6D6] text-[#9C6C54] cursor-pointer shrink-0"
                   title="Remove"
                 >
                   <X className="w-3 h-3" />
@@ -860,7 +863,7 @@ export function MealsTab({ state, onRefresh }: MealsTabProps) {
                               {qtyStr}
                             </span>
                           )}
-                          {item.displayName}
+                          <LinkifiedText inline text={item.displayName} />
                         </span>
                       </label>
 
@@ -963,11 +966,13 @@ function RecipeSection({
   return (
     <div className="py-5 space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-wrap items-center gap-2">
-          <h3 className="font-semibold text-[var(--c-ink)]">{recipe.name}</h3>
+        <div className="flex flex-wrap items-center gap-2 min-w-0">
+          <h3 className="font-semibold text-[var(--c-ink)] break-words">
+            <LinkifiedText inline text={recipe.name} />
+          </h3>
           {linkedMeal && (
-            <span className="text-[11px] px-2 py-0.5 rounded-full bg-[var(--c-accent-soft)] text-[var(--c-accent)]">
-              {linkedMeal.mealLabel}
+            <span className="text-[11px] px-2 py-0.5 rounded-full bg-[var(--c-accent-soft)] text-[var(--c-accent)] break-words">
+              <LinkifiedText inline text={linkedMeal.mealLabel} />
             </span>
           )}
         </div>
@@ -1010,13 +1015,13 @@ function RecipeSection({
                   onChange={(e) => void handleToggleIng(ing.id, e.target.checked)}
                   className="accent-[var(--c-accent)] rounded shrink-0"
                 />
-                <span className={ing.checked ? 'line-through text-[#8D9791]' : 'text-[var(--c-ink)]'}>
+                <span className={`break-words ${ing.checked ? 'line-through text-[#8D9791]' : 'text-[var(--c-ink)]'}`}>
                   {scaledQty && (
                     <strong className="text-[var(--c-accent)] tabular-nums mr-1.5">
                       {scaledQty} {ing.unit}
                     </strong>
                   )}
-                  {ing.name}
+                  <LinkifiedText inline text={ing.name} />
                 </span>
               </label>
               <button
@@ -1137,17 +1142,28 @@ function MealRowDesktop({
             className="w-full font-semibold text-[var(--c-ink)] bg-white rounded-md px-2 py-1 ring-1 ring-[var(--c-accent)] focus:outline-none"
           />
         ) : (
-          <button
-            type="button"
-            onClick={() => setEditingLabel(true)}
+          <div
+            role="button"
+            tabIndex={0}
+            onClick={(e) => {
+              if ((e.target as HTMLElement).closest('a')) return;
+              setEditingLabel(true);
+            }}
+            onKeyDown={(e) => {
+              if ((e.target as HTMLElement).closest('a')) return;
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                setEditingLabel(true);
+              }
+            }}
             className="text-left font-semibold text-[var(--c-ink)] whitespace-normal break-words leading-snug hover:text-[var(--c-accent)] cursor-pointer"
           >
-            {m.mealLabel}
-          </button>
+            <LinkifiedText inline text={m.mealLabel} />
+          </div>
         )}
       </td>
       <td className="py-2.5 px-2">
-        <input
+        <LinkifiedInput
           type="text"
           value={m.dish}
           onChange={(e) => m.setDish(e.target.value)}
@@ -1213,8 +1229,8 @@ function MealRowMobile({
   return (
     <div className="py-4 space-y-2.5">
       <div className="flex items-start justify-between gap-2">
-        <span className="font-semibold text-[var(--c-ink)] leading-snug break-words">
-          {m.mealLabel}
+        <span className="font-semibold text-[var(--c-ink)] leading-snug break-words min-w-0">
+          <LinkifiedText inline text={m.mealLabel} />
         </span>
         <button
           type="button"
@@ -1226,7 +1242,7 @@ function MealRowMobile({
         </button>
       </div>
 
-      <input
+      <LinkifiedInput
         type="text"
         value={m.dish}
         onChange={(e) => m.setDish(e.target.value)}

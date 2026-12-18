@@ -9,6 +9,7 @@ import {
   tripDays,
 } from '../../shared/schedule.js';
 import { api, ApiError } from '../lib/api';
+import { LinkifiedText } from './LinkifiedText';
 
 const lineInput =
   'w-full min-w-0 bg-transparent rounded px-1 py-0.5 text-[13px] leading-snug placeholder:text-[#A3ACA6] hover:bg-[var(--c-surface)] focus:bg-white focus:outline-none focus:ring-1 focus:ring-[var(--c-accent)]';
@@ -190,9 +191,20 @@ function ScheduleLine({
 
   return (
     <li>
-      <button
-        type="button"
-        onClick={() => setEditing(formatScheduleEntry(item))}
+      <div
+        role="button"
+        tabIndex={0}
+        onClick={(e) => {
+          if ((e.target as HTMLElement).closest('a')) return;
+          setEditing(formatScheduleEntry(item));
+        }}
+        onKeyDown={(e) => {
+          if ((e.target as HTMLElement).closest('a')) return;
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            setEditing(formatScheduleEntry(item));
+          }
+        }}
         title="Edit"
         className="w-full text-left rounded px-1 py-0.5 text-[13px] leading-snug text-[var(--c-ink)] hover:bg-[var(--c-surface)] cursor-text break-words"
       >
@@ -201,8 +213,8 @@ function ScheduleLine({
             {item.time}
           </span>
         )}
-        {item.text}
-      </button>
+        <LinkifiedText inline text={item.text} />
+      </div>
     </li>
   );
 }

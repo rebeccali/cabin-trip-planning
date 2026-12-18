@@ -13,6 +13,7 @@ import { calculateSettlements } from '../../shared/settlement.js';
 import type { Expense, TripState } from '../../shared/types.js';
 import { api, ApiError } from '../lib/api';
 import { formatMoneyExact, parseDollarsToCents, venmoPayUrl } from '../lib/format';
+import { LinkifiedText } from './LinkifiedText';
 
 interface ExpensesTabProps {
   state: TripState;
@@ -410,8 +411,8 @@ export function ExpensesTab({ state, onRefresh }: ExpensesTabProps) {
                       const payer = peopleById.get(exp.payerPersonId);
                       return (
                         <tr key={exp.id}>
-                          <td className="py-3 pr-3 font-medium text-[var(--c-ink)]">
-                            {exp.description}
+                          <td className="py-3 pr-3 font-medium text-[var(--c-ink)] break-words">
+                            <LinkifiedText inline text={exp.description} />
                           </td>
                           <td className="py-3 px-2.5 text-[#4F5D55]">
                             <span className="inline-flex items-center gap-1.5 flex-wrap">
@@ -475,8 +476,8 @@ export function ExpensesTab({ state, onRefresh }: ExpensesTabProps) {
                   return (
                     <div key={exp.id} className="py-3.5 space-y-1.5">
                       <div className="flex items-start justify-between gap-2">
-                        <span className="font-medium text-sm text-[var(--c-ink)]">
-                          {exp.description}
+                        <span className="font-medium text-sm text-[var(--c-ink)] min-w-0 break-words">
+                          <LinkifiedText inline text={exp.description} />
                         </span>
                         <div className="flex items-center gap-2 shrink-0">
                           <span className="font-semibold text-sm tabular-nums text-[var(--c-ink)]">

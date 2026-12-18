@@ -2,6 +2,8 @@ import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Plus, X } from 'lucide-react';
 import type { BedsTable, TripState } from '../../shared/types.js';
 import { api, ApiError } from '../lib/api';
+import { findLinks } from '../lib/links';
+import { LinkifiedText } from './LinkifiedText';
 
 interface BedsTabProps {
   state: TripState;
@@ -19,8 +21,17 @@ const cellCls =
   'block w-full resize-none overflow-hidden bg-transparent px-1.5 py-1 text-sm leading-snug break-words placeholder:text-[#B2BBB5] hover:bg-[var(--c-surface)] focus:bg-white focus:outline-none focus:ring-1 focus:ring-[var(--c-accent)] rounded';
 
 /** A textarea that grows with its text, so long cells wrap instead of scrolling. */
-function WrapCell(props: React.TextareaHTMLAttributes<HTMLTextAreaElement> & { value: string }) {
+function WrapCell({
+  value,
+  className = '',
+  onFocus,
+  onBlur,
+  autoFocus,
+  ...props
+}: React.TextareaHTMLAttributes<HTMLTextAreaElement> & { value: string }) {
   const ref = useRef<HTMLTextAreaElement>(null);
+  const [focused, setFocused] = useState(false);
+  const showLinks = !focused && findLinks(value).length > 0;
   const fit = () => {
     const el = ref.current;
     if (!el) return;
@@ -35,8 +46,47 @@ function WrapCell(props: React.TextareaHTMLAttributes<HTMLTextAreaElement> & { v
     const ro = new ResizeObserver(fit);
     ro.observe(el);
     return () => ro.disconnect();
-  }, []);
-  return <textarea ref={ref} rows={1} {...props} />;
+  }, [showLinks]);
+
+  if (showLinks) {
+    return (
+      <div
+        role="textbox"
+        tabIndex={0}
+        aria-label={props['aria-label']}
+        onClick={(e) => {
+          if ((e.target as HTMLElement).closest('a')) return;
+          setFocused(true);
+        }}
+        onFocus={(e) => {
+          if ((e.target as HTMLElement).closest('a')) return;
+          setFocused(true);
+        }}
+        className={`${className} cursor-text whitespace-pre-wrap break-words`}
+      >
+        <LinkifiedText inline text={value} />
+      </div>
+    );
+  }
+
+  return (
+    <textarea
+      ref={ref}
+      rows={1}
+      {...props}
+      value={value}
+      autoFocus={focused || autoFocus}
+      onFocus={(e) => {
+        setFocused(true);
+        onFocus?.(e);
+      }}
+      onBlur={(e) => {
+        setFocused(false);
+        onBlur?.(e);
+      }}
+      className={className}
+    />
+  );
 }
 
 function widthsOf(t: BedsTable): number[] {
