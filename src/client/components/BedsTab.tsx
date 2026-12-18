@@ -2,8 +2,7 @@ import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Plus, X } from 'lucide-react';
 import type { BedsTable, TripState } from '../../shared/types.js';
 import { api, ApiError } from '../lib/api';
-import { findLinks } from '../lib/links';
-import { LinkifiedText } from './LinkifiedText';
+import { FieldLinks } from './LinkifiedText';
 
 interface BedsTabProps {
   state: TripState;
@@ -21,17 +20,8 @@ const cellCls =
   'block w-full resize-none overflow-hidden bg-transparent px-1.5 py-1 text-sm leading-snug break-words placeholder:text-[#B2BBB5] hover:bg-[var(--c-surface)] focus:bg-white focus:outline-none focus:ring-1 focus:ring-[var(--c-accent)] rounded';
 
 /** A textarea that grows with its text, so long cells wrap instead of scrolling. */
-function WrapCell({
-  value,
-  className = '',
-  onFocus,
-  onBlur,
-  autoFocus,
-  ...props
-}: React.TextareaHTMLAttributes<HTMLTextAreaElement> & { value: string }) {
+function WrapCell(props: React.TextareaHTMLAttributes<HTMLTextAreaElement> & { value: string }) {
   const ref = useRef<HTMLTextAreaElement>(null);
-  const [focused, setFocused] = useState(false);
-  const showLinks = !focused && findLinks(value).length > 0;
   const fit = () => {
     const el = ref.current;
     if (!el) return;
@@ -46,47 +36,8 @@ function WrapCell({
     const ro = new ResizeObserver(fit);
     ro.observe(el);
     return () => ro.disconnect();
-  }, [showLinks]);
-
-  if (showLinks) {
-    return (
-      <div
-        role="textbox"
-        tabIndex={0}
-        aria-label={props['aria-label']}
-        onClick={(e) => {
-          if ((e.target as HTMLElement).closest('a')) return;
-          setFocused(true);
-        }}
-        onFocus={(e) => {
-          if ((e.target as HTMLElement).closest('a')) return;
-          setFocused(true);
-        }}
-        className={`${className} cursor-text whitespace-pre-wrap break-words`}
-      >
-        <LinkifiedText inline text={value} />
-      </div>
-    );
-  }
-
-  return (
-    <textarea
-      ref={ref}
-      rows={1}
-      {...props}
-      value={value}
-      autoFocus={focused || autoFocus}
-      onFocus={(e) => {
-        setFocused(true);
-        onFocus?.(e);
-      }}
-      onBlur={(e) => {
-        setFocused(false);
-        onBlur?.(e);
-      }}
-      className={className}
-    />
-  );
+  }, []);
+  return <textarea ref={ref} rows={1} {...props} />;
 }
 
 function widthsOf(t: BedsTable): number[] {
@@ -204,15 +155,18 @@ export function BedsTab({ state, onRefresh }: BedsTabProps) {
               {table.columns.map((col, c) => (
                 <th key={c} className="relative p-0.5 text-left align-top font-semibold border-r border-[var(--c-border)]">
                   <div className="flex items-start gap-0.5 pr-1.5">
-                    <WrapCell
-                      value={col}
-                      maxLength={80}
-                      onChange={(e) => setHeader(c, e.target.value)}
-                      onBlur={saveIfChanged}
-                      placeholder="Column"
-                      aria-label={`Column ${c + 1} heading`}
-                      className={`${cellCls} font-semibold text-[var(--c-ink)]`}
-                    />
+                    <div className="min-w-0 flex-1">
+                      <WrapCell
+                        value={col}
+                        maxLength={80}
+                        onChange={(e) => setHeader(c, e.target.value)}
+                        onBlur={saveIfChanged}
+                        placeholder="Column"
+                        aria-label={`Column ${c + 1} heading`}
+                        className={`${cellCls} font-semibold text-[var(--c-ink)]`}
+                      />
+                      <FieldLinks text={col} className="px-1.5 pb-1 font-normal" />
+                    </div>
                     {table.columns.length > 1 && (
                       <button
                         type="button"
@@ -269,6 +223,7 @@ export function BedsTab({ state, onRefresh }: BedsTabProps) {
                       aria-label={`${table.columns[c] || `Column ${c + 1}`}, row ${r + 1}`}
                       className={cellCls}
                     />
+                    <FieldLinks text={cell} className="px-1.5 pb-1" />
                   </td>
                 ))}
                 <td className="p-0.5 align-top">

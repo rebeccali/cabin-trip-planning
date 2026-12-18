@@ -4,6 +4,7 @@ import {
   BookOpen,
   Check,
   ChefHat,
+  Pencil,
   Plus,
   ShoppingBasket,
   Sparkles,
@@ -23,7 +24,7 @@ import {
 } from '../../shared/recipes.js';
 import type { Meal, Recipe, TripState } from '../../shared/types.js';
 import { api, ApiError } from '../lib/api';
-import { LinkifiedInput, LinkifiedText } from './LinkifiedText';
+import { FieldLinks, LinkifiedText } from './LinkifiedText';
 
 interface MealsTabProps {
   state: TripState;
@@ -1142,28 +1143,30 @@ function MealRowDesktop({
             className="w-full font-semibold text-[var(--c-ink)] bg-white rounded-md px-2 py-1 ring-1 ring-[var(--c-accent)] focus:outline-none"
           />
         ) : (
-          <div
-            role="button"
-            tabIndex={0}
-            onClick={(e) => {
-              if ((e.target as HTMLElement).closest('a')) return;
-              setEditingLabel(true);
-            }}
-            onKeyDown={(e) => {
-              if ((e.target as HTMLElement).closest('a')) return;
-              if (e.key === 'Enter' || e.key === ' ') {
-                e.preventDefault();
+          <div className="group flex items-start gap-1">
+            <div
+              onClick={(e) => {
+                if ((e.target as HTMLElement).closest('a')) return;
                 setEditingLabel(true);
-              }
-            }}
-            className="text-left font-semibold text-[var(--c-ink)] whitespace-normal break-words leading-snug hover:text-[var(--c-accent)] cursor-pointer"
-          >
-            <LinkifiedText inline text={m.mealLabel} />
+              }}
+              className="min-w-0 flex-1 text-left font-semibold text-[var(--c-ink)] whitespace-normal break-words leading-snug hover:text-[var(--c-accent)] cursor-text"
+            >
+              <LinkifiedText inline text={m.mealLabel} />
+            </div>
+            <button
+              type="button"
+              onClick={() => setEditingLabel(true)}
+              aria-label={`Edit ${m.mealLabel}`}
+              title="Edit meal label"
+              className="p-1 rounded text-[#85918A] opacity-0 group-hover:opacity-100 focus:opacity-100 hover:text-[var(--c-accent)] cursor-pointer shrink-0"
+            >
+              <Pencil className="w-3 h-3" />
+            </button>
           </div>
         )}
       </td>
       <td className="py-2.5 px-2">
-        <LinkifiedInput
+        <input
           type="text"
           value={m.dish}
           onChange={(e) => m.setDish(e.target.value)}
@@ -1171,6 +1174,7 @@ function MealRowDesktop({
           placeholder="Dish..."
           className="w-full text-[var(--c-ink)] bg-transparent rounded-md px-2 py-1 hover:bg-[var(--c-surface)] focus:bg-white focus:outline-none focus:ring-1 focus:ring-[var(--c-accent)]"
         />
+        <FieldLinks text={m.dish} className="px-2 pt-0.5" />
       </td>
       <td className="py-2.5 px-2">
         <input
@@ -1242,14 +1246,17 @@ function MealRowMobile({
         </button>
       </div>
 
-      <LinkifiedInput
-        type="text"
-        value={m.dish}
-        onChange={(e) => m.setDish(e.target.value)}
-        onBlur={m.saveIfChanged}
-        placeholder="Dish..."
-        className="w-full rounded-lg border border-[#E5DEC9] bg-white px-3 py-1.5 text-sm text-[var(--c-ink)] focus:outline-none focus:border-[var(--c-accent)]"
-      />
+      <div>
+        <input
+          type="text"
+          value={m.dish}
+          onChange={(e) => m.setDish(e.target.value)}
+          onBlur={m.saveIfChanged}
+          placeholder="Dish..."
+          className="w-full rounded-lg border border-[#E5DEC9] bg-white px-3 py-1.5 text-sm text-[var(--c-ink)] focus:outline-none focus:border-[var(--c-accent)]"
+        />
+        <FieldLinks text={m.dish} className="mt-1 px-1" />
+      </div>
 
       <div className="grid grid-cols-[4.5rem_minmax(0,1fr)] items-center gap-x-2 gap-y-1.5 text-xs">
         <span className="text-[11px] uppercase tracking-wider font-semibold text-[#637068]">Lead</span>

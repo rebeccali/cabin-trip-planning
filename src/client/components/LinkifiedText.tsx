@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React from 'react';
 import { findLinks } from '../lib/links';
 
 /** Plain text with http(s), www., and bare-domain links made clickable. Line breaks are kept. */
@@ -45,57 +45,25 @@ export function LinkifiedText({
 }
 
 /**
- * An inline-editable text input that displays clickable links when unfocused and
- * its value contains a URL. Clicking a link opens it; clicking anywhere else (or
- * tabbing onto the box) focuses the plain text input for editing.
+ * Renders clickable links found in an always-mounted input/textarea value as a
+ * compact wrapping row directly below the field. Renders nothing when no links exist.
  */
-export function LinkifiedInput({
-  value,
-  className = '',
-  onFocus,
-  onBlur,
-  autoFocus,
-  ...rest
-}: Omit<React.InputHTMLAttributes<HTMLInputElement>, 'value'> & { value: string }) {
-  const [focused, setFocused] = useState(false);
-  const showLinks = !focused && findLinks(value).length > 0;
-
-  if (showLinks) {
-    return (
-      <div
-        role="textbox"
-        tabIndex={0}
-        aria-label={rest['aria-label']}
-        title={rest.title}
-        onClick={(e) => {
-          if ((e.target as HTMLElement).closest('a')) return;
-          setFocused(true);
-        }}
-        onFocus={(e) => {
-          if ((e.target as HTMLElement).closest('a')) return;
-          setFocused(true);
-        }}
-        className={`${className} cursor-text break-words`}
-      >
-        <LinkifiedText inline text={value} />
-      </div>
-    );
-  }
-
+export function FieldLinks({ text, className = '' }: { text: string; className?: string }) {
+  const links = findLinks(text);
+  if (links.length === 0) return null;
   return (
-    <input
-      {...rest}
-      value={value}
-      autoFocus={focused || autoFocus}
-      onFocus={(e) => {
-        setFocused(true);
-        onFocus?.(e);
-      }}
-      onBlur={(e) => {
-        setFocused(false);
-        onBlur?.(e);
-      }}
-      className={className}
-    />
+    <div className={`flex flex-wrap gap-x-2 gap-y-0.5 text-xs leading-snug ${className}`}>
+      {links.map((link) => (
+        <a
+          key={link.start}
+          href={link.href}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="text-[var(--c-accent)] underline underline-offset-2 break-all hover:opacity-80"
+        >
+          {link.text}
+        </a>
+      ))}
+    </div>
   );
 }

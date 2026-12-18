@@ -127,6 +127,27 @@ describe('findLinks', () => {
   it('does not link email addresses', () => {
     assert.deepEqual(findLinks('Email me@example.com or alice.smith+tag@sub.example.org'), []);
     assert.deepEqual(findLinks('Contact john.co@gmail.com or mailto:bob@example.com'), []);
+    assert.deepEqual(findLinks('www.example.com@evil.org and example.com!foo@example.org'), []);
+    assert.deepEqual(findLinks('Profile medium.com/@alice'), [
+      {
+        start: 8,
+        end: 25,
+        text: 'medium.com/@alice',
+        href: 'https://medium.com/@alice',
+      },
+    ]);
+  });
+
+  it('handles very long trailing punctuation runs in linear time', () => {
+    const input = `https://x.com/${')'.repeat(50_000)}`;
+    assert.deepEqual(findLinks(input), [
+      {
+        start: 0,
+        end: 14,
+        text: 'https://x.com/',
+        href: 'https://x.com/',
+      },
+    ]);
   });
 
   it('does not link javascript:, data:, ftp:, or other unsafe/non-http schemes', () => {
