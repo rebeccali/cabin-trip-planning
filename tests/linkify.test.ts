@@ -128,7 +128,9 @@ describe('findLinks', () => {
     assert.deepEqual(findLinks('Email me@example.com or alice.smith+tag@sub.example.org'), []);
     assert.deepEqual(findLinks('Contact john.co@gmail.com or mailto:bob@example.com'), []);
     assert.deepEqual(findLinks('www.example.com@evil.org and example.com!foo@example.org'), []);
+    assert.deepEqual(findLinks('foo?www.example.com@evil.org'), []);
     assert.deepEqual(findLinks('foo/bar@example.com and me@example.com/x and x.com/a@b.com'), []);
+    assert.deepEqual(findLinks('https://user:pw@evil.com and https://user@evil.com'), []);
     assert.deepEqual(findLinks('Profile medium.com/@user and https://medium.com/@user'), [
       {
         start: 8,

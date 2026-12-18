@@ -39,8 +39,10 @@ interface AtRun {
   start: number;
   end: number;
   firstAt: number;
-  /** True when an '@' appears before any '?'/'#' and is not immediately preceded by '/'. */
-  hasEmailAt: boolean;
+  /** Sorted positions of '@' in the run not immediately preceded by '/'. */
+  emailAts: number[];
+  /** Sorted positions of '?' or '#' in the run. */
+  qhIndices: number[];
 }
 
 function isRunDelimiter(code: number): boolean {
@@ -76,24 +78,24 @@ function findAtRuns(text: string): AtRun[] {
 
     const start = i;
     let firstAt = -1;
-    let hasEmailAt = false;
-    let seenQueryOrHash = false;
+    const emailAts: number[] = [];
+    const qhIndices: number[] = [];
 
     while (i < len && !isRunDelimiter(text.charCodeAt(i))) {
       const code = text.charCodeAt(i);
       if (code === 63 || code === 35) {
-        seenQueryOrHash = true;
+        qhIndices.push(i);
       } else if (code === 64) {
         if (firstAt === -1) firstAt = i;
-        if (!seenQueryOrHash && (i === start || text.charCodeAt(i - 1) !== 47)) {
-          hasEmailAt = true;
+        if (i === start || text.charCodeAt(i - 1) !== 47) {
+          emailAts.push(i);
         }
       }
       i++;
     }
 
     if (firstAt !== -1) {
-      runs.push({ start, end: i, firstAt, hasEmailAt });
+      runs.push({ start, end: i, firstAt, emailAts, qhIndices });
     }
   }
   return runs;
@@ -140,6 +142,8 @@ export function findLinks(text: string): TextLink[] {
   if (!text) return [];
   const atRuns = findAtRuns(text);
   let atIdx = 0;
+  let emailAtPtr = 0;
+  let qhPtr = 0;
   const links: TextLink[] = [];
 
   for (const match of text.matchAll(URL_RE)) {
@@ -155,16 +159,27 @@ export function findLinks(text: string): TextLink[] {
       if (UNSAFE_SCHEME_PREFIX_RE.test(beforeColon)) continue;
     }
 
-    // Advance pointer over precomputed '@' runs in amortized O(1).
-    while (atIdx < atRuns.length && atRuns[atIdx]!.end <= start) atIdx++;
+    // Advance pointers over precomputed '@' runs in amortized O(1).
+    while (atIdx < atRuns.length && atRuns[atIdx]!.end <= start) {
+      atIdx++;
+      emailAtPtr = 0;
+      qhPtr = 0;
+    }
     const run = atIdx < atRuns.length && atRuns[atIdx]!.start < end ? atRuns[atIdx]! : null;
     if (run) {
       if (run.firstAt < start) continue;
-      if (!hasScheme && run.hasEmailAt) continue;
+      if (!hasScheme) {
+        while (qhPtr < run.qhIndices.length && run.qhIndices[qhPtr]! < start) qhPtr++;
+        const queryOrHash = qhPtr < run.qhIndices.length ? run.qhIndices[qhPtr]! : run.end;
+        while (emailAtPtr < run.emailAts.length && run.emailAts[emailAtPtr]! < start) emailAtPtr++;
+        if (emailAtPtr < run.emailAts.length && run.emailAts[emailAtPtr]! < queryOrHash) continue;
+      }
     }
 
     const href = safeHref(hasScheme ? url : `https://${url}`);
     if (!href) continue;
+    const parsed = new URL(href);
+    if (parsed.username || parsed.password) continue;
     links.push({ start, end, text: url, href });
   }
   return links;
