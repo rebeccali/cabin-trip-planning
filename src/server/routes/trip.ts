@@ -17,6 +17,8 @@ import {
   ingredientPatchSchema,
   mealCreateSchema,
   mealPatchSchema,
+  paymentCreateSchema,
+  percentToBps,
   personCreateSchema,
   personPatchSchema,
   recipeCreateSchema,
@@ -42,6 +44,7 @@ import type {
   Carpool,
   DietaryRestriction,
   Expense,
+  ExpenseSplit,
   Meal,
   Person,
   Recipe,
@@ -195,10 +198,14 @@ interface RecipeIngredientRow {
 interface ExpenseRow {
   id: string;
   trip_id: string;
+  kind: string;
   payer_person_id: string;
+  recipient_person_id: string | null;
   description: string;
   amount_cents: number;
+  paid_date: string;
   split_everyone: number;
+  splits_json: string;
   created_at: string;
 }
 
@@ -861,14 +868,23 @@ export function createTripRoutes(
 
     const personId = c.req.param('personId');
     const paidCount = db
-      .prepare('SELECT COUNT(*) AS cnt FROM expenses WHERE trip_id = ? AND payer_person_id = ?')
-      .get(auth.trip.id, personId) as { cnt: number };
+      .prepare(
+        'SELECT COUNT(*) AS cnt FROM expenses WHERE trip_id = ? AND (payer_person_id = ? OR recipient_person_id = ?)',
+      )
+      .get(auth.trip.id, personId, personId) as { cnt: number };
 
-    if (paidCount.cnt > 0) {
+    const splitRows = db
+      .prepare("SELECT splits_json FROM expenses WHERE trip_id = ? AND splits_json != ''")
+      .all(auth.trip.id) as Array<{ splits_json: string }>;
+    const inUnevenSplit = splitRows.some((r) =>
+      parseExpenseSplits(r.splits_json).some((s) => s.personId === personId),
+    );
+
+    if (paidCount.cnt > 0 || inUnevenSplit) {
       return c.json(
         {
           error:
-            'Cannot remove this person because they are listed as the payer on one or more expenses. Delete those expenses first.',
+            'Cannot remove this person because they are listed on one or more expenses or payments. Delete or update those entries first.',
         },
         409,
       );
@@ -1537,7 +1553,7 @@ export function createTripRoutes(
     return c.json({ ok: true });
   });
 
-  // --- Expenses & Settlement Checklist ---
+  // --- Expenses, Payments & Settlement Checklist ---
 
   /** Inserts an expense, or replaces one in place when expenseId is given. */
   function saveExpense(
@@ -1549,21 +1565,50 @@ export function createTripRoutes(
     if (!inTrip.get(d.payerPersonId, tripId)) {
       return { error: 'Selected payer is not in this trip', status: 400 };
     }
+    for (const s of d.splits) {
+      if (!inTrip.get(s.personId, tripId)) {
+        return { error: 'Every person in uneven split must belong to this trip', status: 400 };
+      }
+    }
+    const nonZeroSplits = d.splits
+      .filter((s) => percentToBps(s.percent) > 0)
+      .map((s) => ({ personId: s.personId, percent: Math.round(s.percent * 100) / 100 }));
+    const rawParticipantIds =
+      !d.splitEveryone && d.participantIds.length === 0 && nonZeroSplits.length > 0
+        ? nonZeroSplits.map((s) => s.personId)
+        : d.participantIds;
     const participants = d.splitEveryone
       ? []
-      : [...new Set(d.participantIds)].filter((pid) => inTrip.get(pid, tripId));
+      : [...new Set(rawParticipantIds)].filter((pid) => inTrip.get(pid, tripId));
     if (!d.splitEveryone && participants.length === 0) {
       return { error: 'Select at least one valid person', status: 400 };
     }
+    if (!d.splitEveryone && nonZeroSplits.length > 0) {
+      const partSet = new Set(participants);
+      for (const s of nonZeroSplits) {
+        if (!partSet.has(s.personId)) {
+          return { error: 'Uneven split person must be one of the selected participants', status: 400 };
+        }
+      }
+    }
+    const splitsJson = nonZeroSplits.length > 0 ? JSON.stringify(nonZeroSplits) : '';
 
     return withTransaction(db, () => {
-      const values = [d.payerPersonId, d.description, d.amountCents, d.splitEveryone ? 1 : 0];
+      const values = [
+        d.payerPersonId,
+        d.description,
+        d.amountCents,
+        d.splitEveryone ? 1 : 0,
+        splitsJson,
+      ];
       let id = expenseId;
       if (id) {
         const res = db
           .prepare(
-            `UPDATE expenses SET payer_person_id = ?, description = ?, amount_cents = ?, split_everyone = ?
-             WHERE id = ? AND trip_id = ?`,
+            `UPDATE expenses
+             SET payer_person_id = ?, description = ?, amount_cents = ?, split_everyone = ?, splits_json = ?,
+                 kind = 'expense', recipient_person_id = NULL, paid_date = ''
+             WHERE id = ? AND trip_id = ? AND kind = 'expense'`,
           )
           .run(...values, id, tripId);
         if (res.changes === 0) return { error: 'Expense not found', status: 404 } as const;
@@ -1571,14 +1616,61 @@ export function createTripRoutes(
       } else {
         id = crypto.randomUUID();
         db.prepare(
-          `INSERT INTO expenses (id, trip_id, payer_person_id, description, amount_cents, split_everyone, created_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?)`,
+          `INSERT INTO expenses (
+             id, trip_id, kind, payer_person_id, recipient_person_id, description,
+             amount_cents, paid_date, split_everyone, splits_json, created_at
+           ) VALUES (?, ?, 'expense', ?, NULL, ?, ?, '', ?, ?, ?)`,
         ).run(id, tripId, ...values, new Date().toISOString());
       }
       const insPart = db.prepare(
         'INSERT INTO expense_participants (expense_id, person_id) VALUES (?, ?)',
       );
       for (const pid of participants) insPart.run(id, pid);
+      return { id };
+    });
+  }
+
+  /** Inserts a one-to-one payment, or replaces one in place when paymentId is given. */
+  function savePayment(
+    tripId: string,
+    paymentId: string | null,
+    d: z.infer<typeof paymentCreateSchema>,
+  ): { id: string } | { error: string; status: 400 | 404 } {
+    const inTrip = db.prepare('SELECT id FROM people WHERE id = ? AND trip_id = ?');
+    if (!inTrip.get(d.fromPersonId, tripId)) {
+      return { error: 'Selected sender is not in this trip', status: 400 };
+    }
+    if (!inTrip.get(d.toPersonId, tripId)) {
+      return { error: 'Selected recipient is not in this trip', status: 400 };
+    }
+
+    return withTransaction(db, () => {
+      const values = [d.fromPersonId, d.toPersonId, d.note, d.amountCents, d.date];
+      let id = paymentId;
+      if (id) {
+        const res = db
+          .prepare(
+            `UPDATE expenses
+             SET payer_person_id = ?, recipient_person_id = ?, description = ?, amount_cents = ?,
+                 paid_date = ?, split_everyone = 0, splits_json = ''
+             WHERE id = ? AND trip_id = ? AND kind = 'payment'`,
+          )
+          .run(...values, id, tripId);
+        if (res.changes === 0) return { error: 'Payment not found', status: 404 } as const;
+        db.prepare('DELETE FROM expense_participants WHERE expense_id = ?').run(id);
+      } else {
+        id = crypto.randomUUID();
+        db.prepare(
+          `INSERT INTO expenses (
+             id, trip_id, kind, payer_person_id, recipient_person_id, description,
+             amount_cents, paid_date, split_everyone, splits_json, created_at
+           ) VALUES (?, ?, 'payment', ?, ?, ?, ?, ?, 0, '', ?)`,
+        ).run(id, tripId, ...values, new Date().toISOString());
+      }
+      db.prepare(
+        `DELETE FROM settlement_checks
+         WHERE trip_id = ? AND from_person_id = ? AND to_person_id = ? AND amount_cents = ?`,
+      ).run(tripId, d.fromPersonId, d.toPersonId, d.amountCents);
       return { id };
     });
   }
@@ -1601,12 +1693,46 @@ export function createTripRoutes(
   router.post('/:slug/expenses', handleSaveExpense);
   router.put('/:slug/expenses/:expenseId', handleSaveExpense);
 
+  const handleSavePayment = async (c: Context) => {
+    const auth = await requireTripAuth(c);
+    if (!auth.ok) return auth.response;
+
+    const parsed = paymentCreateSchema.safeParse(await c.req.json().catch(() => null));
+    if (!parsed.success) {
+      return c.json({ error: parsed.error.issues[0]?.message ?? 'Invalid payment' }, 400);
+    }
+    const paymentId = c.req.param('paymentId') ?? null;
+    const result = savePayment(auth.trip.id, paymentId, parsed.data);
+    if ('error' in result) return c.json({ error: result.error }, result.status);
+
+    eventBus.publish(auth.trip.id, 'expenses');
+    return c.json(result, paymentId ? 200 : 201);
+  };
+  router.post('/:slug/payments', handleSavePayment);
+  router.put('/:slug/payments/:paymentId', handleSavePayment);
+
+  router.delete('/:slug/payments/:paymentId', async (c) => {
+    const auth = await requireTripAuth(c);
+    if (!auth.ok) return auth.response;
+
+    const paymentId = c.req.param('paymentId');
+    db.prepare("DELETE FROM expenses WHERE id = ? AND trip_id = ? AND kind = 'payment'").run(
+      paymentId,
+      auth.trip.id,
+    );
+    eventBus.publish(auth.trip.id, 'expenses');
+    return c.json({ ok: true });
+  });
+
   router.delete('/:slug/expenses/:expenseId', async (c) => {
     const auth = await requireTripAuth(c);
     if (!auth.ok) return auth.response;
 
     const expenseId = c.req.param('expenseId');
-    db.prepare('DELETE FROM expenses WHERE id = ? AND trip_id = ?').run(expenseId, auth.trip.id);
+    db.prepare("DELETE FROM expenses WHERE id = ? AND trip_id = ? AND kind = 'expense'").run(
+      expenseId,
+      auth.trip.id,
+    );
     eventBus.publish(auth.trip.id, 'expenses');
     return c.json({ ok: true });
   });
@@ -1763,6 +1889,29 @@ function parseRiders(json: string | null): CarRider[] {
     return riders.length > 0 ? riders : [{ name: '', note: '' }];
   } catch {
     return [{ name: '', note: '' }];
+  }
+}
+
+function parseExpenseSplits(json: string | null | undefined): ExpenseSplit[] {
+  if (!json) return [];
+  try {
+    const v: unknown = JSON.parse(json);
+    if (!Array.isArray(v)) return [];
+    return v
+      .filter((x): x is Record<string, unknown> => typeof x === 'object' && x !== null)
+      .filter(
+        (x) =>
+          typeof x.personId === 'string' &&
+          typeof x.percent === 'number' &&
+          Number.isFinite(x.percent) &&
+          x.percent > 0,
+      )
+      .map((x) => ({
+        personId: x.personId as string,
+        percent: Math.round((x.percent as number) * 100) / 100,
+      }));
+  } catch {
+    return [];
   }
 }
 
@@ -1993,11 +2142,15 @@ export function loadTripState(
   const expenses: Expense[] = expenseRows.map((r) => ({
     id: r.id,
     tripId: r.trip_id,
+    kind: r.kind === 'payment' ? 'payment' : 'expense',
     payerPersonId: r.payer_person_id,
+    toPersonId: r.recipient_person_id ?? null,
     description: r.description,
     amountCents: r.amount_cents,
+    paidDate: r.paid_date ?? '',
     splitEveryone: r.split_everyone === 1,
     participantIds: partsByExpense.get(r.id) ?? [],
+    splits: parseExpenseSplits(r.splits_json),
     createdAt: r.created_at,
   }));
 

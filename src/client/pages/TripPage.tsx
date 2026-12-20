@@ -341,7 +341,10 @@ export function TripPage({ slug, activeTab, navigate }: TripPageProps) {
                 <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-[#6B7770] mt-0.5">
                   <span className="inline-flex items-center gap-1">
                     <Calendar className="w-3 h-3" />
-                    {formatDateRange(state.trip.startDate, state.trip.endDate)}
+                    <LinkifiedText
+                      inline
+                      text={formatDateRange(state.trip.startDate, state.trip.endDate)}
+                    />
                   </span>
                   {(state.trip.address || chosenStay?.location) && (
                     <span className="inline-flex items-center gap-1 truncate max-w-[260px]">

@@ -182,10 +182,14 @@ CREATE INDEX IF NOT EXISTS idx_recipe_ingredients_trip ON recipe_ingredients(tri
 CREATE TABLE IF NOT EXISTS expenses (
   id TEXT PRIMARY KEY,
   trip_id TEXT NOT NULL REFERENCES trips(id) ON DELETE CASCADE,
+  kind TEXT NOT NULL DEFAULT 'expense',
   payer_person_id TEXT NOT NULL REFERENCES people(id) ON DELETE RESTRICT,
+  recipient_person_id TEXT REFERENCES people(id) ON DELETE RESTRICT,
   description TEXT NOT NULL,
   amount_cents INTEGER NOT NULL,
+  paid_date TEXT NOT NULL DEFAULT '',
   split_everyone INTEGER NOT NULL DEFAULT 1,
+  splits_json TEXT NOT NULL DEFAULT '',
   created_at TEXT NOT NULL
 );
 
@@ -247,6 +251,10 @@ export function openDatabase(dbPath: string): DatabaseSync {
   ensureColumn(db, 'trips', 'flights_finalized', 'INTEGER NOT NULL DEFAULT 0');
   ensureColumn(db, 'trips', 'beds_enabled', 'INTEGER NOT NULL DEFAULT 0');
   ensureColumn(db, 'trips', 'beds_json', "TEXT NOT NULL DEFAULT ''");
+  ensureColumn(db, 'expenses', 'kind', "TEXT NOT NULL DEFAULT 'expense'");
+  ensureColumn(db, 'expenses', 'recipient_person_id', 'TEXT REFERENCES people(id) ON DELETE RESTRICT');
+  ensureColumn(db, 'expenses', 'paid_date', "TEXT NOT NULL DEFAULT ''");
+  ensureColumn(db, 'expenses', 'splits_json', "TEXT NOT NULL DEFAULT ''");
   migrateLegacyCarpools(db);
 
   return db;

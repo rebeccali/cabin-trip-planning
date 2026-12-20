@@ -66,7 +66,7 @@ async function seedDemoTrip(baseUrl) {
     priceTotalCents: 245000,
     pricePerNightCents: 81600,
     datesText: 'Jan 15–18',
-    location: 'Truckee, CA',
+    location: 'Truckee, CA · example.org/truckee',
     distanceFromOrigin: '3h 15m · 185 mi',
     bedrooms: 4,
     beds: 6,
@@ -74,7 +74,7 @@ async function seedDemoTrip(baseUrl) {
     maxGuests: 10,
     hasHotTub: true,
     hasSauna: true,
-    notes: 'AWD recommended in winter, large dining table.',
+    notes: 'AWD recommended in winter. Road conditions: example.org/roads',
   });
 
   const p1 = await post('/api/trips/mobile-ci/people', {
@@ -97,7 +97,7 @@ async function seedDemoTrip(baseUrl) {
       startDate: '2027-01-15',
       endDate: '2027-01-18',
       address: '1234 Pine Ridge Rd, Truckee, CA 96161',
-      logisticsNotes: 'Check-in 4pm, driveway fits 3 cars.',
+      logisticsNotes: 'Check-in at 4 pm. Cabin guide: https://example.com/cabin-guide',
       packingShared:
         '# Kitchen\nCast iron pan - Alice\nCoffee grinder (https://example.com/a-very-long-product-link-that-should-wrap-nicely-on-phones)\n# Fun\nBluetooth speaker - Bob',
       packingIndividual: 'Warm layers\nSwimsuit for the hot tub\nHeadlamp',
@@ -265,6 +265,8 @@ async function main() {
         await verifyRoute(page, baseUrl, route, device);
       }
 
+      await checkExpenseForms(page, baseUrl, device);
+
       // Check the wide table as well as its stacked phone layout.
       if (device === DEVICES.at(-1)) {
         await page.setViewportSize({ width: 1280, height: 900 });
@@ -339,6 +341,86 @@ async function main() {
     server.kill('SIGTERM');
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
+}
+
+async function checkExpenseForms(page, baseUrl, device) {
+  await page.goto(`${baseUrl}/mobile-ci/details`);
+  const guide = page.getByRole('link', { name: 'https://example.com/cabin-guide' });
+  assert.equal(await guide.getAttribute('rel'), 'noopener noreferrer');
+  assert.equal(await guide.getAttribute('target'), '_blank');
+
+  await page.goto(`${baseUrl}/mobile-ci/expenses`);
+  const picker = page.getByRole('button', { name: 'Log expense / payment' });
+  const paymentDate = page.getByLabel('Date *');
+  const editor = page.getByRole('region', { name: 'Uneven split percentages' });
+
+  async function checkWidth() {
+    assert.ok(
+      await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
+      `${device.name} expense form overflows`,
+    );
+  }
+
+  assert.equal(await editor.count(), 0);
+  assert.equal(await paymentDate.count(), 0);
+  await picker.click();
+  const payment = page.getByRole('button', { name: /^Payment One person/ });
+  await payment.waitFor();
+  assert.ok(await payment.evaluate((el) => {
+    const rect = el.getBoundingClientRect();
+    return rect.left >= 0 && rect.right <= innerWidth && rect.height >= 44;
+  }));
+  await checkWidth();
+  await payment.click();
+  await paymentDate.waitFor();
+  await checkWidth();
+  await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+  assert.equal(await paymentDate.count(), 0);
+
+  await picker.click();
+  await payment.click();
+  await page.getByLabel('Amount ($) *').fill('40');
+  await paymentDate.fill('2027-01-16');
+  await page.getByRole('button', { name: 'Log Payment', exact: true }).click();
+  const editPayment = page.getByRole('button', { name: 'Edit payment' });
+  await editPayment.click();
+  assert.equal(await paymentDate.inputValue(), '2027-01-16');
+  await page.getByLabel('Amount ($) *').fill('41.25');
+  await page.getByRole('button', { name: 'Save Changes' }).click();
+  const updated = page.getByText('Alice paid Bob $41.25', { exact: true }).filter({ visible: true });
+  await updated.waitFor();
+  await page.getByRole('button', { name: 'Delete payment' }).click();
+  await updated.waitFor({ state: 'hidden' });
+
+  await page.getByLabel('Item *').fill('Uneven demo expense');
+  await page.getByLabel('Amount ($) *').fill('100.01');
+  const uneven = page.getByRole('button', { name: 'Uneven split', exact: true });
+  await uneven.click();
+  await editor.getByLabel('Alice percentage').fill('60');
+  assert.equal(await editor.getByRole('button', { name: 'Approve' }).isDisabled(), true);
+  await editor.getByText('$60.01', { exact: true }).waitFor();
+  await editor.getByRole('button', { name: 'Cancel' }).click();
+  assert.equal(await editor.count(), 0);
+  await uneven.click();
+  assert.equal(await editor.getByLabel('Alice percentage').inputValue(), '');
+  await editor.getByLabel('Alice percentage').fill('60');
+  await editor.getByLabel('Bob percentage').fill('40');
+  await editor.getByText('Total: 100%').waitFor();
+  await editor.getByText('$40.00', { exact: true }).waitFor();
+  await checkWidth();
+  await editor.getByRole('button', { name: 'Approve' }).click();
+  await page.getByRole('button', { name: 'Add Expense' }).click();
+  const saved = page.getByText('Uneven demo expense', { exact: true }).filter({ visible: true });
+  await saved.waitFor();
+  await page.reload();
+  const savedSplit = page.getByText('uneven: Alice 60%, Bob 40%', { exact: true }).filter({ visible: true });
+  await savedSplit.waitFor();
+  await checkWidth();
+  const row = saved.locator(
+    'xpath=ancestor::*[self::tr or (self::div and .//button[@title="Delete expense"])][1]',
+  );
+  await row.getByRole('button', { name: 'Delete expense' }).click();
+  await saved.waitFor({ state: 'hidden' });
 }
 
 async function verifyRoute(page, baseUrl, route, device) {

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { calculateSettlements } from '../src/shared/settlement.js';
+import { allocateUnevenCents, calculateSettlements, validateUnevenSplits } from '../src/shared/settlement.js';
 import type { Expense, Person } from '../src/shared/types.js';
 
 function makePerson(id: string, name: string, venmo = ''): Person {
@@ -116,5 +116,47 @@ describe('calculateSettlements', () => {
     const aliceReimburse = res.transfers.find((t) => t.toPersonId === 'p2');
     assert.equal(aliceReimburse?.amountCents, 5000);
     assert.equal(aliceReimburse?.toVenmo, 'alice-v');
+  });
+});
+
+describe('payments and uneven splits', () => {
+  it('credits the sender and debits the recipient without increasing trip spending', () => {
+    const people = [makePerson('a', 'Alice'), makePerson('b', 'Bob')];
+    const expense = makeExpense('expense', 'b', 10000, true);
+    const payment: Expense = {
+      ...makeExpense('payment', 'a', 4000, false),
+      kind: 'payment',
+      toPersonId: 'b',
+    };
+    const result = calculateSettlements(people, [expense, payment], 'hub', null);
+    assert.equal(result.totalSpentCents, 10000);
+    assert.equal(result.hubPersonId, 'b');
+    assert.deepEqual(result.balances.map((b) => [b.paidCents, b.shareCents, b.netCents]), [
+      [0, 5000, -1000],
+      [10000, 5000, 1000],
+    ]);
+    assert.equal(result.transfers[0]?.amountCents, 1000);
+    assertBalancesSettleToZero(result.balances, result.transfers);
+  });
+
+  it('uses approved percentages and distributes fractional cents by largest remainder', () => {
+    const people = ['a', 'b', 'c', 'd'].map((id) => makePerson(id, id));
+    const splits = [
+      { personId: 'b', percent: 33.33 },
+      { personId: 'a', percent: 33.33 },
+      { personId: 'c', percent: 33.34 },
+      { personId: 'd', percent: 0 },
+    ];
+    assert.equal(validateUnevenSplits(splits).valid, true);
+    assert.equal(validateUnevenSplits(splits.slice(0, 2)).valid, false);
+    assert.equal(validateUnevenSplits([{ personId: 'a', percent: 100.001 }]).valid, false);
+    const shares = allocateUnevenCents(1001, splits);
+    assert.deepEqual(people.map((p) => shares.get(p.id)), [334, 333, 334, 0]);
+    assert.equal([...shares.values()].reduce((sum, cents) => sum + cents, 0), 1001);
+
+    const expense = { ...makeExpense('expense', 'a', 1001, true), splits };
+    const result = calculateSettlements(people, [expense], 'hub', null);
+    assert.deepEqual(result.balances.map((b) => b.shareCents), [334, 333, 334, 0]);
+    assertBalancesSettleToZero(result.balances, result.transfers);
   });
 });

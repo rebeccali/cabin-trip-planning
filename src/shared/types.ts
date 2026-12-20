@@ -204,14 +204,26 @@ export interface Recipe {
   createdAt: string;
 }
 
+export type ExpenseKind = 'expense' | 'payment';
+
+export interface ExpenseSplit {
+  personId: string;
+  /** Percentage of total (0..100, up to 2 decimal places; entries sum to 100). */
+  percent: number;
+}
+
 export interface Expense {
   id: string;
   tripId: string;
+  kind?: ExpenseKind;
   payerPersonId: string;
+  toPersonId?: string | null;
   description: string;
   amountCents: number;
+  paidDate?: string;
   splitEveryone: boolean;
   participantIds: string[];
+  splits?: ExpenseSplit[];
   createdAt: string;
 }
 
@@ -260,6 +272,8 @@ export interface PersonBalance {
   venmo: string;
   paidCents: number;
   shareCents: number;
+  paymentsSentCents?: number;
+  paymentsReceivedCents?: number;
   netCents: number; // > 0 means owed money, < 0 means owes money
 }
 
