@@ -260,6 +260,50 @@ export const ingredientPatchSchema = z.object({
   checked: z.boolean().optional(),
 });
 
+export const PERCENT_BPS_TOTAL = 10_000;
+
+export function percentToBps(percent: number): number {
+  return Math.round(percent * 100);
+}
+
+export const expenseSplitEntrySchema = z.object({
+  personId: z.string().uuid(),
+  percent: z
+    .number()
+    .min(0, 'Percentage cannot be negative')
+    .max(100, 'Percentage cannot exceed 100%')
+    .refine(
+      (v) => Number.isFinite(v) && Math.abs(v * 100 - Math.round(v * 100)) < 1e-6,
+      'Percentage can have at most 2 decimal places',
+    ),
+});
+
+export const unevenSplitsSchema = z
+  .array(expenseSplitEntrySchema)
+  .min(1, 'Include at least one person in uneven split')
+  .max(200)
+  .superRefine((entries, ctx) => {
+    const seen = new Set<string>();
+    let sumBps = 0;
+    for (const entry of entries) {
+      if (seen.has(entry.personId)) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: 'Duplicate person in uneven split',
+        });
+        return;
+      }
+      seen.add(entry.personId);
+      sumBps += percentToBps(entry.percent);
+    }
+    if (sumBps !== PERCENT_BPS_TOTAL) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'Uneven split percentages must total 100%',
+      });
+    }
+  });
+
 export const expenseCreateSchema = z
   .object({
     payerPersonId: z.string().uuid('Select who paid'),
@@ -267,10 +311,48 @@ export const expenseCreateSchema = z
     amountCents: z.number().int().min(1, 'Amount must be positive').max(100_000_000),
     splitEveryone: z.boolean(),
     participantIds: z.array(z.string().uuid()).max(200).optional().default([]),
+    splits: z.union([z.tuple([]), unevenSplitsSchema]).optional().default([]),
   })
-  .refine((data) => data.splitEveryone || data.participantIds.length > 0, {
-    message: 'Select Everyone or at least one individual',
-    path: ['participantIds'],
+  .superRefine((data, ctx) => {
+    if (!data.splitEveryone && data.participantIds.length === 0 && data.splits.length === 0) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'Select Everyone or at least one individual',
+        path: ['participantIds'],
+      });
+    }
+    if (!data.splitEveryone && data.splits.length > 0 && data.participantIds.length > 0) {
+      const allowed = new Set(data.participantIds);
+      for (const s of data.splits) {
+        if (!allowed.has(s.personId)) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            message: 'Uneven split person must be one of the selected participants',
+            path: ['splits'],
+          });
+          break;
+        }
+      }
+    }
+  });
+
+export const paymentDateSchema = z
+  .string()
+  .trim()
+  .regex(/^\d{4}-\d{2}-\d{2}$/, 'Date must be YYYY-MM-DD')
+  .refine((v) => z.string().date().safeParse(v).success, 'Invalid calendar date');
+
+export const paymentCreateSchema = z
+  .object({
+    fromPersonId: z.string().uuid('Select who sent the payment'),
+    toPersonId: z.string().uuid('Select who received the payment'),
+    amountCents: z.number().int().min(1, 'Amount must be positive').max(100_000_000),
+    note: z.string().trim().max(240).optional().default(''),
+    date: paymentDateSchema,
+  })
+  .refine((data) => data.fromPersonId !== data.toPersonId, {
+    message: 'Sender and recipient must be different people',
+    path: ['toPersonId'],
   });
 
 export const settlementHubSchema = z.object({

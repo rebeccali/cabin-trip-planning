@@ -1,6 +1,7 @@
 import type { SiteUpdateStatus } from '../../server/self-update.js';
 import type {
   AuthMeResponse,
+  ExpenseSplit,
   FlightInput,
   FlightSuggestion,
   FlightSettings,
@@ -51,6 +52,15 @@ export interface ExpenseInput {
   amountCents: number;
   splitEveryone: boolean;
   participantIds: string[];
+  splits?: ExpenseSplit[];
+}
+
+export interface PaymentInput {
+  fromPersonId: string;
+  toPersonId: string;
+  amountCents: number;
+  note?: string;
+  date: string;
 }
 
 export const api = {
@@ -367,6 +377,21 @@ export const api = {
     request<{ id: string }>(
       `/api/trips/${encodeURIComponent(slug)}/expenses/${encodeURIComponent(expenseId)}`,
       { method: 'PUT', body: JSON.stringify(payload) },
+    ),
+  createPayment: (slug: string, payload: PaymentInput) =>
+    request<{ id: string }>(
+      `/api/trips/${encodeURIComponent(slug)}/payments`,
+      { method: 'POST', body: JSON.stringify(payload) },
+    ),
+  updatePayment: (slug: string, paymentId: string, payload: PaymentInput) =>
+    request<{ id: string }>(
+      `/api/trips/${encodeURIComponent(slug)}/payments/${encodeURIComponent(paymentId)}`,
+      { method: 'PUT', body: JSON.stringify(payload) },
+    ),
+  deletePayment: (slug: string, paymentId: string) =>
+    request<{ ok: true }>(
+      `/api/trips/${encodeURIComponent(slug)}/payments/${encodeURIComponent(paymentId)}`,
+      { method: 'DELETE' },
     ),
   setSettlementHub: (slug: string, personId: string) =>
     request<{ ok: true }>(`/api/trips/${encodeURIComponent(slug)}/settlements/hub`, {

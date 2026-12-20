@@ -746,7 +746,11 @@ export function StaysTab({ state, onRefresh, navigate }: StaysTabProps) {
                       </td>
 
                       <td className="py-3.5 px-3 whitespace-nowrap text-xs text-[#4F5D55]">
-                        {stay.datesText || <span className="text-[#A3ACA6]">—</span>}
+                        {stay.datesText ? (
+                          <LinkifiedText inline text={stay.datesText} />
+                        ) : (
+                          <span className="text-[#A3ACA6]">—</span>
+                        )}
                       </td>
 
                       <td className="py-3.5 px-3">
@@ -873,7 +877,11 @@ export function StaysTab({ state, onRefresh, navigate }: StaysTabProps) {
                   </div>
 
                   <div className="flex flex-wrap items-center gap-2 text-xs text-[#4F5D55]">
-                    {stay.datesText && <span>{stay.datesText}</span>}
+                    {stay.datesText && (
+                      <span className="break-words">
+                        <LinkifiedText inline text={stay.datesText} />
+                      </span>
+                    )}
                     <span>{stay.bedrooms ?? '—'} BR</span>
                     <span>{stay.beds ?? '—'} beds</span>
                     <AmenityBadge label="Hot Tub" value={stay.hasHotTub} />

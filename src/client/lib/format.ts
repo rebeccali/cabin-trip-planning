@@ -29,7 +29,9 @@ export function safeHref(raw: string | null | undefined): string | null {
   if (!raw) return null;
   try {
     const u = new URL(raw);
-    if (u.protocol === 'http:' || u.protocol === 'https:') return u.toString();
+    if ((u.protocol === 'http:' || u.protocol === 'https:') && !u.username && !u.password) {
+      return u.toString();
+    }
     return null;
   } catch {
     return null;

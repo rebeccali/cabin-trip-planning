@@ -56,7 +56,11 @@ Two plain-text lists: shared gear (with `#` subheadings and automatic name tags 
 
 ### Expenses & Settle up
 
-Log who paid for what and split it with everyone or just some people (only the skiers pay for lift tickets). Settle-up routes every payment through one hub person, with Venmo pay links and a paid checklist. Amounts are tracked in integer cents so totals always add up.
+Choose **Log expense / payment** to record a shared cost or money already sent between two people. Payments include a date and optional note, appear in the expense list, and update the remaining balances. You can edit or delete either kind of entry.
+
+Expenses split evenly by default across everyone or the people you select. Choose **Uneven split** to enter percentages and preview each person's share. When the total reaches 100%, select **Approve** to apply the split, then save the expense. Shares are rounded to cents and always add up to the expense total.
+
+Settle-up routes remaining balances through one hub person, with Venmo links and a paid checklist.
 
 ![Expense log and settle-up through one person](docs/screenshots/expenses.png)
 

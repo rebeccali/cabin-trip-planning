@@ -27,6 +27,7 @@ import {
   googleMapsUrl,
   safeHref,
 } from '../lib/format';
+import { findLinks } from '../lib/links';
 import { FieldLinks, LinkifiedText } from './LinkifiedText';
 
 interface DetailsTabProps {
@@ -39,8 +40,18 @@ export function DetailsTab({ state, onRefresh, navigate }: DetailsTabProps) {
   const { trip, stays, people } = state;
   const chosenStay = stays.find((s) => s.id === trip.chosenStayId) ?? null;
 
-  const hasSavedLogistics = Boolean(trip.startDate || trip.endDate || trip.address);
+  const hasSavedLogistics = Boolean(
+    chosenStay || trip.startDate || trip.endDate || trip.address || trip.logisticsNotes,
+  );
   const [editingDetails, setEditingDetails] = useState(!hasSavedLogistics);
+  const hadSavedLogisticsRef = useRef(hasSavedLogistics);
+
+  useEffect(() => {
+    if (!hadSavedLogisticsRef.current && hasSavedLogistics) {
+      setEditingDetails(false);
+    }
+    hadSavedLogisticsRef.current = hasSavedLogistics;
+  }, [hasSavedLogistics]);
 
   const [startDate, setStartDate] = useState(trip.startDate);
   const [endDate, setEndDate] = useState(trip.endDate);
@@ -127,6 +138,7 @@ export function DetailsTab({ state, onRefresh, navigate }: DetailsTabProps) {
   const expectedHeadcount = people.reduce((sum, p) => sum + p.likelihood / 100, 0);
   const definiteCount = people.filter((p) => p.likelihood >= 80).length;
   const chosenHref = chosenStay ? safeHref(chosenStay.url) : null;
+  const linkAddressAsMap = !findLinks(trip.address).length && !/@|:\/\//.test(trip.address);
   const chosenImg = chosenStay ? safeHref(chosenStay.imageUrl) : null;
 
   return (
@@ -162,34 +174,51 @@ export function DetailsTab({ state, onRefresh, navigate }: DetailsTabProps) {
           <div className="bg-[var(--c-surface)] rounded-xl p-4 sm:p-5 space-y-3.5">
             {/* Dates + Address */}
             <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5 text-sm text-[var(--c-ink)]">
-              <span className="inline-flex items-center gap-1.5 font-medium">
+              <span className="inline-flex items-center gap-1.5 font-medium [overflow-wrap:anywhere] min-w-0">
                 <Calendar className="w-4 h-4 text-[var(--c-accent)] shrink-0" />
-                {formatDateRange(trip.startDate, trip.endDate)}
+                <LinkifiedText
+                  inline
+                  text={
+                    trip.startDate || trip.endDate
+                      ? formatDateRange(trip.startDate, trip.endDate)
+                      : chosenStay?.datesText || formatDateRange(trip.startDate, trip.endDate)
+                  }
+                />
               </span>
-              {trip.address && (
-                <a
-                  href={googleMapsUrl(trip.address)}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1.5 text-[var(--c-accent)] hover:underline break-words"
-                >
-                  <MapPin className="w-4 h-4 text-[var(--c-highlight)] shrink-0" />
-                  <span>{trip.address}</span>
-                  <ExternalLink className="w-3.5 h-3.5 shrink-0" />
-                </a>
-              )}
+              {trip.address &&
+                (!linkAddressAsMap ? (
+                  <span className="inline-flex flex-wrap items-center gap-1.5 text-[var(--c-ink)] [overflow-wrap:anywhere] min-w-0">
+                    <MapPin className="w-4 h-4 text-[var(--c-highlight)] shrink-0" />
+                    <LinkifiedText inline text={trip.address} />
+                  </span>
+                ) : (
+                  <a
+                    href={googleMapsUrl(trip.address)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 text-[var(--c-accent)] hover:underline break-words min-w-0"
+                  >
+                    <MapPin className="w-4 h-4 text-[var(--c-highlight)] shrink-0" />
+                    <span className="min-w-0 [overflow-wrap:anywhere]">{trip.address}</span>
+                    <ExternalLink className="w-3.5 h-3.5 shrink-0" />
+                  </a>
+                ))}
             </div>
 
             {/* Stay Layout, Price, Amenities & Notes */}
             {chosenStay && (
               <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs sm:text-sm text-[#35483E]">
-                {chosenStay.location && (
-                  <span className="inline-flex items-center gap-1 font-medium break-words">
+                {(chosenStay.location || chosenStay.distanceFromOrigin) && (
+                  <span className="inline-flex flex-wrap items-center gap-1 font-medium break-words min-w-0">
                     <MapPin className="w-3.5 h-3.5 text-[var(--c-highlight)] shrink-0" />
-                    <LinkifiedText inline text={chosenStay.location} />
+                    {chosenStay.location && <LinkifiedText inline text={chosenStay.location} />}
                     {chosenStay.distanceFromOrigin && (
                       <span className="text-[#6B7770] font-normal">
-                        (<LinkifiedText inline text={chosenStay.distanceFromOrigin} />)
+                        {chosenStay.location ? (
+                          <>(<LinkifiedText inline text={chosenStay.distanceFromOrigin} />)</>
+                        ) : (
+                          <LinkifiedText inline text={chosenStay.distanceFromOrigin} />
+                        )}
                       </span>
                     )}
                   </span>
@@ -328,6 +357,7 @@ export function DetailsTab({ state, onRefresh, navigate }: DetailsTabProps) {
                   placeholder="Street address"
                   className="w-full rounded-xl border border-[#DCD4C6] bg-white px-3 py-2 text-sm focus:outline-none focus:border-[var(--c-accent)]"
                 />
+                <FieldLinks text={address} className="mt-1 px-1" />
               </div>
             </div>
 
@@ -343,6 +373,7 @@ export function DetailsTab({ state, onRefresh, navigate }: DetailsTabProps) {
                   placeholder="https://..."
                   className="w-full rounded-xl border border-[#DCD4C6] bg-white px-3 py-2 text-sm focus:outline-none focus:border-[var(--c-accent)]"
                 />
+                <FieldLinks text={coverImageUrl} className="mt-1 px-1" />
               </div>
             )}
 
@@ -355,6 +386,7 @@ export function DetailsTab({ state, onRefresh, navigate }: DetailsTabProps) {
                 placeholder="Check-in time, door code, Wi-Fi, parking..."
                 className="w-full rounded-xl border border-[#DCD4C6] bg-white px-3 py-2 text-sm focus:outline-none focus:border-[var(--c-accent)]"
               />
+              <FieldLinks text={logisticsNotes} className="mt-1 px-1" />
             </div>
 
             <div className="flex justify-end gap-2">
@@ -609,26 +641,29 @@ function PersonRow({
 
   return (
     <div className="py-3.5 flex flex-col lg:flex-row lg:items-center gap-3">
-      <div className="flex items-center justify-between lg:w-36 shrink-0">
-        <label className="flex items-center gap-1 min-w-0 flex-1">
-          <input
-            type="text"
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            onBlur={handleFieldBlur}
-            aria-label="Name"
-            className="peer min-w-0 w-full font-medium text-[var(--c-ink)] bg-transparent rounded-md -ml-1.5 px-1.5 py-0.5 hover:bg-[var(--c-surface)] focus:bg-white focus:outline-none focus:ring-1 focus:ring-[var(--c-accent)]"
-          />
-          <Pencil className="w-3 h-3 shrink-0 text-[#A3ACA6] peer-focus:hidden" />
-        </label>
-        <button
-          type="button"
-          onClick={handleDelete}
-          className="lg:hidden p-1.5 rounded-lg hover:bg-[#FDF4F0] text-[#9E4B32] cursor-pointer"
-          title={`Remove ${person.name}`}
-        >
-          <Trash2 className="w-3.5 h-3.5" />
-        </button>
+      <div className="lg:w-36 shrink-0 min-w-0">
+        <div className="flex items-center justify-between">
+          <label className="flex items-center gap-1 min-w-0 flex-1">
+            <input
+              type="text"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              onBlur={handleFieldBlur}
+              aria-label="Name"
+              className="peer min-w-0 w-full font-medium text-[var(--c-ink)] bg-transparent rounded-md -ml-1.5 px-1.5 py-0.5 hover:bg-[var(--c-surface)] focus:bg-white focus:outline-none focus:ring-1 focus:ring-[var(--c-accent)]"
+            />
+            <Pencil className="w-3 h-3 shrink-0 text-[#A3ACA6] peer-focus:hidden" />
+          </label>
+          <button
+            type="button"
+            onClick={handleDelete}
+            className="lg:hidden p-1.5 rounded-lg hover:bg-[#FDF4F0] text-[#9E4B32] cursor-pointer"
+            title={`Remove ${person.name}`}
+          >
+            <Trash2 className="w-3.5 h-3.5" />
+          </button>
+        </div>
+        <FieldLinks text={name} className="mt-0.5" />
       </div>
 
       {/* Contact, Venmo, Dietary first */}
