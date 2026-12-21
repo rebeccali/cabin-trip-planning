@@ -48,7 +48,7 @@ describe('site self-update', () => {
     await settle();
     await new Promise((r) => setTimeout(r, 600));
     assert.ok(calls.includes('git merge --ff-only bbbbbbbbbb'));
-    assert.ok(calls.includes('npm ci --no-audit --no-fund'));
+    assert.ok(calls.includes('npm ci --include=dev --no-audit --no-fund'));
     assert.ok(calls.includes('npm run build'));
     assert.equal(u.getStatus().state, 'restarting');
     assert.equal(exited, true);
@@ -85,6 +85,25 @@ describe('site self-update', () => {
     await settle();
     assert.equal(broken.getStatus().state, 'error');
     assert.match(broken.getStatus().message, /tsc failed/);
+  });
+
+  it('rebuilds a checkout that was pulled but never built, reinstalling changed packages', async () => {
+    const calls: string[] = [];
+    let exited = false;
+    const responses: Record<string, string> = { 'git rev-parse HEAD': 'old1234567' };
+    const u = new SiteUpdater(fakeRunner(responses, calls), { enabled: true, exit: () => (exited = true) });
+    await u.init();
+    // A previous run fast-forwarded the checkout to new, then its build failed.
+    responses['git rev-parse HEAD'] = 'new1234567';
+    responses['git rev-parse @{u}'] = 'new1234567';
+    responses['git diff --name-only old1234567 new1234567'] = 'package.json';
+    const res = await u.start();
+    assert.equal(res.upToDate, false);
+    assert.ok(!calls.some((c) => c.startsWith('git merge-base')));
+    await new Promise((r) => setTimeout(r, 600));
+    assert.ok(calls.includes('npm ci --include=dev --no-audit --no-fund'));
+    assert.ok(calls.includes('npm run build'));
+    assert.equal(exited, true);
   });
 
   it('is off unless enabled', async () => {

@@ -37,6 +37,8 @@ export function makeRunner(cwd: string): Runner {
  */
 export class SiteUpdater {
   private status: SiteUpdateStatus;
+  /** Full commit the running server was started from, or '' if unknown. */
+  private runningFull = '';
 
   constructor(
     private readonly run: Runner,
@@ -54,7 +56,8 @@ export class SiteUpdater {
 
   async init(): Promise<void> {
     try {
-      this.status.runningCommit = (await this.run('git', ['rev-parse', 'HEAD'], 10_000)).slice(0, 7);
+      this.runningFull = await this.run('git', ['rev-parse', 'HEAD'], 10_000);
+      this.status.runningCommit = this.runningFull.slice(0, 7);
     } catch {
       this.status.runningCommit = 'unknown';
     }
@@ -85,14 +88,19 @@ export class SiteUpdater {
       await this.run('git', ['fetch', '--quiet'], 60_000);
       const head = await this.run('git', ['rev-parse', 'HEAD'], 10_000);
       target = await this.run('git', ['rev-parse', '@{u}'], 10_000);
-      if (head === target) {
+      // A checkout already at the target can still be ahead of the running build,
+      // e.g. when a previous update pulled but then failed to build: rebuild it.
+      const builtCurrent = !this.runningFull || head === this.runningFull;
+      if (head === target && builtCurrent) {
         this.set({ state: 'idle', message: 'Already up to date' });
         return { upToDate: true, status: this.getStatus() };
       }
-      // Refuse anything that isn't a straight fast-forward.
-      await this.run('git', ['merge-base', '--is-ancestor', head, target], 10_000).catch(() => {
-        throw new Error('The server copy has diverged from GitHub, so it was left alone');
-      });
+      if (head !== target) {
+        // Refuse anything that isn't a straight fast-forward.
+        await this.run('git', ['merge-base', '--is-ancestor', head, target], 10_000).catch(() => {
+          throw new Error('The server copy has diverged from GitHub, so it was left alone');
+        });
+      }
     } catch (err) {
       this.set({ state: 'error', message: (err as Error).message });
       throw err;
@@ -104,11 +112,16 @@ export class SiteUpdater {
 
   private async deploy(target: string): Promise<void> {
     try {
-      const changed = await this.run('git', ['diff', '--name-only', 'HEAD', target], 10_000);
+      // Compare with what is running, not HEAD, so a retry after a failed build
+      // still reinstalls packages that changed.
+      const from = this.runningFull || 'HEAD';
+      const changed = await this.run('git', ['diff', '--name-only', from, target], 10_000);
       await this.run('git', ['merge', '--ff-only', target], 60_000);
       if (changed.split('\n').some((f) => f === 'package.json' || f === 'package-lock.json')) {
         this.set({ message: 'Installing packages…' });
-        await this.run('npm', ['ci', '--no-audit', '--no-fund'], 10 * 60_000);
+        // The service runs with NODE_ENV=production, where npm ci skips devDependencies;
+        // the build needs them (vite, typescript).
+        await this.run('npm', ['ci', '--include=dev', '--no-audit', '--no-fund'], 10 * 60_000);
       }
       this.set({ message: 'Building…' });
       await this.run('npm', ['run', 'build'], 10 * 60_000);
