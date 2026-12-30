@@ -276,6 +276,8 @@ export const expenseSplitEntrySchema = z.object({
       (v) => Number.isFinite(v) && Math.abs(v * 100 - Math.round(v * 100)) < 1e-6,
       'Percentage can have at most 2 decimal places',
     ),
+  weight: z.number().int().min(0).max(100_000_000).optional(),
+  basis: z.enum(['ratio', 'amount', 'rest']).optional(),
 });
 
 export const unevenSplitsSchema = z
@@ -302,6 +304,26 @@ export const unevenSplitsSchema = z
         message: 'Uneven split percentages must total 100%',
       });
     }
+    const weighted = entries.filter((e) => e.weight !== undefined);
+    if (weighted.length > 0 && weighted.length !== entries.length) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'Uneven split must give every person a weight, or none',
+      });
+    }
+    if (weighted.length > 0 && weighted.every((e) => e.weight === 0)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'At least one person must owe something',
+      });
+    }
+    const kinds = new Set(entries.map((e) => (e.basis === 'rest' ? 'amount' : e.basis)));
+    if (kinds.size > 1 || (!kinds.has(undefined) && weighted.length === 0)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'Uneven split must use one split type for everyone',
+      });
+    }
   });
 
 export const expenseCreateSchema = z
@@ -314,6 +336,16 @@ export const expenseCreateSchema = z
     splits: z.union([z.tuple([]), unevenSplitsSchema]).optional().default([]),
   })
   .superRefine((data, ctx) => {
+    if (
+      data.splits.some((s) => s.basis === 'amount' || s.basis === 'rest') &&
+      data.splits.reduce((sum, s) => sum + (s.weight ?? 0), 0) !== data.amountCents
+    ) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'Dollar split must add up to the expense amount',
+        path: ['splits'],
+      });
+    }
     if (!data.splitEveryone && data.participantIds.length === 0 && data.splits.length === 0) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,

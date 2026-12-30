@@ -352,7 +352,7 @@ async function checkExpenseForms(page, baseUrl, device) {
   await page.goto(`${baseUrl}/mobile-ci/expenses`);
   const picker = page.getByRole('button', { name: 'Log expense / payment' });
   const paymentDate = page.getByLabel('Date *');
-  const editor = page.getByRole('region', { name: 'Uneven split percentages' });
+  const editor = page.getByRole('region', { name: 'Uneven split editor' });
 
   async function checkWidth() {
     assert.ok(
@@ -392,35 +392,103 @@ async function checkExpenseForms(page, baseUrl, device) {
   await page.getByRole('button', { name: 'Delete payment' }).click();
   await updated.waitFor({ state: 'hidden' });
 
-  await page.getByLabel('Item *').fill('Uneven demo expense');
-  await page.getByLabel('Amount ($) *').fill('100.01');
+  const visibleText = (text) => page.getByText(text, { exact: true }).filter({ visible: true });
+  const addExpense = page.getByRole('button', { name: 'Add Expense' });
   const uneven = page.getByRole('button', { name: 'Uneven split', exact: true });
+  const copy = page.getByRole('button', { name: 'Copy uneven split', exact: true });
+  const approve = editor.getByRole('button', { name: 'Approve' });
+  const checkTapTargets = async () =>
+    assert.deepEqual(
+      await editor.locator('button').evaluateAll((els) =>
+        els
+          .filter((el) => {
+            const r = el.getBoundingClientRect();
+            return r.left < 0 || r.right > innerWidth || r.height < 43.5;
+          })
+          .map((el) => el.textContent || el.getAttribute('aria-label')),
+      ),
+      [],
+      `${device.name} split editor buttons are off screen or too small`,
+    );
+
+  await copy.click();
+  await page.getByText('No other expense has an uneven split yet.').waitFor();
+
+  // Ratio is the default and starts everyone at 1 share.
+  await page.getByLabel('Item *').fill('Ratio demo');
+  await page.getByLabel('Amount ($) *').fill('100.01');
   await uneven.click();
-  await editor.getByLabel('Alice percentage').fill('60');
-  assert.equal(await editor.getByRole('button', { name: 'Approve' }).isDisabled(), true);
-  await editor.getByText('$60.01', { exact: true }).waitFor();
+  assert.equal(await editor.getByLabel('Alice shares', { exact: true }).innerText(), '1');
+  await editor.getByRole('button', { name: 'More shares for Alice' }).click();
+  await editor.getByText('$66.67', { exact: true }).waitFor();
+  await editor.getByText('$33.34', { exact: true }).waitFor();
+  await checkTapTargets();
+  await checkWidth();
   await editor.getByRole('button', { name: 'Cancel' }).click();
   assert.equal(await editor.count(), 0);
   await uneven.click();
-  assert.equal(await editor.getByLabel('Alice percentage').inputValue(), '');
+  assert.equal(await editor.getByLabel('Alice shares', { exact: true }).innerText(), '1');
+  await editor.getByRole('button', { name: 'More shares for Alice' }).click();
+  await approve.click();
+  await addExpense.click();
+  await visibleText('Ratio demo').waitFor();
+  await page.reload();
+  await visibleText('ratio: Alice 2, Bob 1').waitFor();
+
+  // Copying a ratio applies it to a different total.
+  await page.getByLabel('Item *').fill('Copied demo');
+  await page.getByLabel('Amount ($) *').fill('30');
+  await copy.click();
+  await checkWidth();
+  await page.getByRole('group', { name: 'Copy uneven split from' }).getByRole('button').click();
+  await visibleText('Alice $20.00 · Bob $10.00').waitFor();
+  await addExpense.click();
+  await visibleText('Copied demo').waitFor();
+
+  // Dollars: fix one person, allocate the rest, and follow a later amount change.
+  await page.getByLabel('Item *').fill('Dollar demo');
+  await page.getByLabel('Amount ($) *').fill('50');
+  await uneven.click();
+  await editor.getByRole('button', { name: 'Dollars' }).click();
+  await editor.getByLabel('Alice dollars').fill('20');
+  await editor.getByText('$30.00 left').waitFor();
+  assert.equal(await approve.isDisabled(), true);
+  await editor.getByRole('button', { name: /^Allocate the rest/ }).click();
+  await editor.getByText('Total: $50.00').waitFor();
+  await checkTapTargets();
+  await checkWidth();
+  await approve.click();
+  await page.getByLabel('Amount ($) *').fill('10');
+  await addExpense.click();
+  await page.getByText(/^The dollar split no longer adds up/).waitFor();
+  await page.getByLabel('Amount ($) *').fill('60');
+  await addExpense.click();
+  await visibleText('Dollar demo').waitFor();
+  await visibleText('uneven: Alice $20.00, Bob $40.00').waitFor();
+
+  // Percent still works.
+  await page.getByLabel('Item *').fill('Percent demo');
+  await page.getByLabel('Amount ($) *').fill('100.01');
+  await uneven.click();
+  await editor.getByRole('button', { name: 'Percent' }).click();
   await editor.getByLabel('Alice percentage').fill('60');
+  assert.equal(await approve.isDisabled(), true);
   await editor.getByLabel('Bob percentage').fill('40');
   await editor.getByText('Total: 100%').waitFor();
-  await editor.getByText('$40.00', { exact: true }).waitFor();
+  await checkTapTargets();
   await checkWidth();
-  await editor.getByRole('button', { name: 'Approve' }).click();
-  await page.getByRole('button', { name: 'Add Expense' }).click();
-  const saved = page.getByText('Uneven demo expense', { exact: true }).filter({ visible: true });
-  await saved.waitFor();
-  await page.reload();
-  const savedSplit = page.getByText('uneven: Alice 60%, Bob 40%', { exact: true }).filter({ visible: true });
-  await savedSplit.waitFor();
-  await checkWidth();
-  const row = saved.locator(
-    'xpath=ancestor::*[self::tr or (self::div and .//button[@title="Delete expense"])][1]',
-  );
-  await row.getByRole('button', { name: 'Delete expense' }).click();
-  await saved.waitFor({ state: 'hidden' });
+  await approve.click();
+  await addExpense.click();
+  await visibleText('Percent demo').waitFor();
+  await visibleText('uneven: Alice 60%, Bob 40%').waitFor();
+
+  for (const name of ['Ratio demo', 'Copied demo', 'Dollar demo', 'Percent demo']) {
+    const row = visibleText(name).locator(
+      'xpath=ancestor::*[self::tr or (self::div and .//button[@title="Delete expense"])][1]',
+    );
+    await row.getByRole('button', { name: 'Delete expense' }).click();
+    await visibleText(name).waitFor({ state: 'hidden' });
+  }
 }
 
 async function verifyRoute(page, baseUrl, route, device) {

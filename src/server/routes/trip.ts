@@ -18,7 +18,6 @@ import {
   mealCreateSchema,
   mealPatchSchema,
   paymentCreateSchema,
-  percentToBps,
   personCreateSchema,
   personPatchSchema,
   recipeCreateSchema,
@@ -36,6 +35,7 @@ import {
   unlockTripSchema,
   updateTripDetailsSchema,
 } from '../../shared/schemas.js';
+import { splitWeight } from '../../shared/settlement.js';
 import type {
   Activity,
   BedsTable,
@@ -1571,8 +1571,8 @@ export function createTripRoutes(
       }
     }
     const nonZeroSplits = d.splits
-      .filter((s) => percentToBps(s.percent) > 0)
-      .map((s) => ({ personId: s.personId, percent: Math.round(s.percent * 100) / 100 }));
+      .filter((s) => splitWeight(s) > 0)
+      .map((s) => ({ ...s, percent: Math.round(s.percent * 100) / 100 }));
     const rawParticipantIds =
       !d.splitEveryone && d.participantIds.length === 0 && nonZeroSplits.length > 0
         ? nonZeroSplits.map((s) => s.personId)
@@ -1904,11 +1904,15 @@ function parseExpenseSplits(json: string | null | undefined): ExpenseSplit[] {
           typeof x.personId === 'string' &&
           typeof x.percent === 'number' &&
           Number.isFinite(x.percent) &&
-          x.percent > 0,
+          (x.percent > 0 || (Number.isSafeInteger(x.weight) && (x.weight as number) > 0)),
       )
       .map((x) => ({
         personId: x.personId as string,
         percent: Math.round((x.percent as number) * 100) / 100,
+        ...(Number.isSafeInteger(x.weight) ? { weight: x.weight as number } : {}),
+        ...(x.basis === 'ratio' || x.basis === 'amount' || x.basis === 'rest'
+          ? { basis: x.basis }
+          : {}),
       }));
   } catch {
     return [];

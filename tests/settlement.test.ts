@@ -1,6 +1,14 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { allocateUnevenCents, calculateSettlements, validateUnevenSplits } from '../src/shared/settlement.js';
+import {
+  allocateUnevenCents,
+  buildAmountSplits,
+  calculateSettlements,
+  copySplits,
+  refitSplits,
+  validateUnevenSplits,
+  withPercents,
+} from '../src/shared/settlement.js';
 import type { Expense, Person } from '../src/shared/types.js';
 
 function makePerson(id: string, name: string, venmo = ''): Person {
@@ -158,5 +166,38 @@ describe('payments and uneven splits', () => {
     const result = calculateSettlements(people, [expense], 'hub', null);
     assert.deepEqual(result.balances.map((b) => b.shareCents), [334, 333, 334, 0]);
     assertBalancesSettleToZero(result.balances, result.transfers);
+  });
+});
+
+describe('ratio, dollar and copied splits', () => {
+  const ratio = withPercents([
+    { personId: 'a', weight: 2, basis: 'ratio' },
+    { personId: 'b', weight: 1, basis: 'ratio' },
+  ]);
+
+  it('allocates ratios from exact weights, not rounded percentages', () => {
+    assert.deepEqual(ratio.map((s) => s.percent), [66.67, 33.33]);
+    assert.deepEqual([...allocateUnevenCents(3_000_000, ratio)], [['a', 2_000_000], ['b', 1_000_000]]);
+    assert.deepEqual(copySplits(ratio), ratio);
+  });
+
+  it('allocates the rest evenly and re-divides it when the amount changes', () => {
+    const splits = buildAmountSplits(10_000, [{ personId: 'a', cents: 4000 }], ['b', 'c', 'd'])!;
+    assert.deepEqual(splits.map((s) => s.weight), [4000, 2000, 2000, 2000]);
+    assert.equal(validateUnevenSplits(splits).valid, true);
+    assert.deepEqual(refitSplits(10_001, splits)!.map((s) => s.weight), [4000, 2001, 2000, 2000]);
+    assert.equal(refitSplits(3999, splits), null);
+    assert.equal(buildAmountSplits(10_000, [{ personId: 'a', cents: 4000 }], []), null);
+  });
+
+  it('copies dollar splits as exact proportions', () => {
+    const copied = copySplits(buildAmountSplits(9000, [{ personId: 'a', cents: 3000 }], ['b', 'c'])!);
+    assert.ok(copied.every((s) => s.basis === undefined));
+    assert.deepEqual([...allocateUnevenCents(3_000_000, copied).values()], [1_000_000, 1_000_000, 1_000_000]);
+  });
+
+  it('keeps shares exact when both the amount and the weights are at their largest', () => {
+    const splits = buildAmountSplits(100_000_000, [{ personId: 'a', cents: 1 }], ['b'])!;
+    assert.deepEqual([...allocateUnevenCents(100_000_000, copySplits(splits)).values()], [1, 99_999_999]);
   });
 });

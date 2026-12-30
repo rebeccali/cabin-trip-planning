@@ -257,6 +257,17 @@ describe('Cabin Trip Planner API end-to-end', () => {
         await app.request('/api/trips/tahoe-2027/state', { headers: { Cookie: guestCookie } })
       ).json()) as TripState;
       assert.deepEqual(edited.expenses[0]?.participantIds, [p2.id]);
+      // Ratio weights survive a round trip, even when a share rounds to 0%
+      const ratioSplits = [
+        { personId: p1.id, percent: 100, weight: 99_999, basis: 'ratio' },
+        { personId: p2.id, percent: 0, weight: 1, basis: 'ratio' },
+      ];
+      const ratioRes = await editExpense({ amountCents: 12400, splitEveryone: true, splits: ratioSplits });
+      assert.equal(ratioRes.status, 200);
+      const ratioState = (await (
+        await app.request('/api/trips/tahoe-2027/state', { headers: { Cookie: guestCookie } })
+      ).json()) as TripState;
+      assert.deepEqual(ratioState.expenses[0]?.splits, ratioSplits);
       const backRes = await editExpense({ amountCents: 12400, splitEveryone: true, participantIds: [] });
       assert.equal(backRes.status, 200);
 

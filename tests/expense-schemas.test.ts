@@ -40,3 +40,20 @@ it('accepts legacy even splits and validates uneven percentages and participants
     assert.equal(expenseCreateSchema.safeParse({ ...expense, ...invalid }).success, false);
   }
 });
+
+it('validates weighted ratio and dollar splits', () => {
+  const expense = { payerPersonId: alice, description: 'Groceries', amountCents: 3000, splitEveryone: true };
+  const split = (a: object, b: object) => ({
+    ...expense,
+    splits: [{ personId: alice, percent: 66.67, ...a }, { personId: bob, percent: 33.33, ...b }],
+  });
+  const ok = (value: object) => expenseCreateSchema.safeParse(value).success;
+  assert.equal(ok(split({ weight: 2, basis: 'ratio' }, { weight: 1, basis: 'ratio' })), true);
+  assert.equal(ok(split({ weight: 2000, basis: 'amount' }, { weight: 1000, basis: 'rest' })), true);
+  assert.equal(ok(split({ weight: 2000 }, { weight: 1000 })), true);
+  assert.equal(ok(split({ weight: 2000, basis: 'amount' }, { weight: 999, basis: 'rest' })), false);
+  assert.equal(ok(split({ weight: 2, basis: 'ratio' }, { weight: 1, basis: 'rest' })), false);
+  assert.equal(ok(split({ weight: 2 }, {})), false);
+  assert.equal(ok(split({ basis: 'ratio' }, { basis: 'ratio' })), false);
+  assert.equal(ok(split({ weight: 0 }, { weight: 0 })), false);
+});

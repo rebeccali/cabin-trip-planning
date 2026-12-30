@@ -7,17 +7,19 @@ import {
   Copy,
   ExternalLink,
   Pencil,
-  Percent,
   Plus,
   Receipt,
+  Scale,
   Trash2,
 } from 'lucide-react';
-import { PERCENT_BPS_TOTAL, percentToBps } from '../../shared/schemas.js';
 import {
   allocateUnevenCents,
   calculateSettlements,
+  copySplits,
   formatPercent,
-  validateUnevenSplits,
+  isAmountSplit,
+  refitSplits,
+  splitWeight,
 } from '../../shared/settlement.js';
 import type { Expense, ExpenseSplit, Person, TripState } from '../../shared/types.js';
 import { api, ApiError } from '../lib/api';
@@ -29,6 +31,7 @@ import {
   venmoPayUrl,
 } from '../lib/format';
 import { LinkifiedText } from './LinkifiedText';
+import { UnevenSplitEditor } from './UnevenSplitEditor';
 
 interface ExpensesTabProps {
   state: TripState;
@@ -45,9 +48,17 @@ export function formatUnevenSplitSummary(
   peopleById: ReadonlyMap<string, Person>,
 ): string {
   const parts = splits
-    .filter((s) => percentToBps(s.percent) > 0)
-    .map((s) => `${peopleById.get(s.personId)?.name ?? 'Removed'} ${formatPercent(s.percent)}`);
-  return `uneven: ${parts.join(', ')}`;
+    .filter((s) => splitWeight(s) > 0)
+    .map((s) => {
+      const share =
+        s.basis === 'ratio'
+          ? String(splitWeight(s))
+          : s.basis
+            ? formatMoneyExact(splitWeight(s))
+            : formatPercent(s.percent);
+      return `${peopleById.get(s.personId)?.name ?? 'Removed'} ${share}`;
+    });
+  return `${splits[0]?.basis === 'ratio' ? 'ratio' : 'uneven'}: ${parts.join(', ')}`;
 }
 
 export function ExpensesTab({ state, onRefresh }: ExpensesTabProps) {
@@ -69,7 +80,7 @@ export function ExpensesTab({ state, onRefresh }: ExpensesTabProps) {
   // Uneven split state (draft only takes effect on Approve)
   const [approvedSplits, setApprovedSplits] = useState<ExpenseSplit[] | null>(null);
   const [unevenOpen, setUnevenOpen] = useState(false);
-  const [draftPercents, setDraftPercents] = useState<Record<string, string>>({});
+  const [copyOpen, setCopyOpen] = useState(false);
 
   // Payment form state
   const [fromPersonId, setFromPersonId] = useState('');
@@ -160,97 +171,44 @@ export function ExpensesTab({ state, onRefresh }: ExpensesTabProps) {
 
   const liveExpenseAmountCents = useMemo(() => parseDollarsToCents(amountStr), [amountStr]);
 
-  // Parse draft percentage strings and compute live validation + per-person cents
-  const unevenDraftState = useMemo(() => {
-    const entries: ExpenseSplit[] = [];
-    let hasInvalidInput = false;
-    let totalBps = 0;
+  // Dollar splits follow the amount field: fixed amounts stay, the rest is re-divided.
+  const fittedSplits = useMemo(
+    () =>
+      approvedSplits && isAmountSplit(approvedSplits)
+        ? refitSplits(liveExpenseAmountCents ?? 0, approvedSplits)
+        : approvedSplits,
+    [approvedSplits, liveExpenseAmountCents],
+  );
+  const approvedShares = useMemo(
+    () =>
+      fittedSplits && liveExpenseAmountCents && !isAmountSplit(fittedSplits)
+        ? allocateUnevenCents(liveExpenseAmountCents, fittedSplits)
+        : null,
+    [fittedSplits, liveExpenseAmountCents],
+  );
 
-    for (const person of unevenParticipants) {
-      const raw = (draftPercents[person.id] ?? '').trim();
-      if (raw === '') {
-        entries.push({ personId: person.id, percent: 0 });
-        continue;
-      }
-      if (!/^\d+(?:\.\d{1,2})?$/.test(raw)) {
-        hasInvalidInput = true;
-        entries.push({ personId: person.id, percent: 0 });
-        continue;
-      }
-      const num = Number(raw);
-      if (!Number.isFinite(num) || num < 0 || num > 100) {
-        hasInvalidInput = true;
-        entries.push({ personId: person.id, percent: 0 });
-        continue;
-      }
-      entries.push({ personId: person.id, percent: num });
-      totalBps += percentToBps(num);
-    }
+  const copyableExpenses = useMemo(
+    () => expenses.filter((e) => e.id !== editingId && e.splits && e.splits.length > 0),
+    [expenses, editingId],
+  );
 
-    const validation = validateUnevenSplits(entries);
-    const canApprove = !hasInvalidInput && validation.valid;
-
-    const liveAmounts = new Map<string, number>();
-    const amt = liveExpenseAmountCents && liveExpenseAmountCents > 0 ? liveExpenseAmountCents : 0;
-    if (amt > 0) {
-      if (canApprove) {
-        const allocated = allocateUnevenCents(amt, entries);
-        for (const [pid, cents] of allocated.entries()) {
-          liveAmounts.set(pid, cents);
-        }
-      } else {
-        for (const entry of entries) {
-          const bps = percentToBps(entry.percent);
-          liveAmounts.set(entry.personId, bps > 0 ? Math.round((amt * bps) / PERCENT_BPS_TOTAL) : 0);
-        }
-      }
-    } else {
-      for (const person of unevenParticipants) {
-        liveAmounts.set(person.id, 0);
-      }
-    }
-
-    return {
-      entries,
-      hasInvalidInput,
-      totalBps,
-      totalPercent: totalBps / 100,
-      canApprove,
-      liveAmounts,
-    };
-  }, [unevenParticipants, draftPercents, liveExpenseAmountCents]);
-
-  const openUnevenEditor = () => {
-    const initial: Record<string, string> = {};
-    if (approvedSplits && approvedSplits.length > 0) {
-      const byPerson = new Map(approvedSplits.map((s) => [s.personId, s.percent]));
-      for (const p of unevenParticipants) {
-        const pct = byPerson.get(p.id);
-        initial[p.id] = pct !== undefined && pct > 0 ? String(Math.round(pct * 100) / 100) : '';
-      }
-    } else {
-      for (const p of unevenParticipants) {
-        initial[p.id] = '';
-      }
-    }
-    setDraftPercents(initial);
-    setUnevenOpen(true);
+  const handleCopySplit = (source: Expense) => {
+    setSplitMode(source.splitEveryone ? 'everyone' : 'individuals');
+    setSelectedIds(source.splitEveryone ? [] : source.participantIds);
+    setApprovedSplits(copySplits(source.splits ?? []));
+    setCopyOpen(false);
   };
 
-  const handleCancelUneven = () => {
+  const closeSplitPanels = () => {
     setUnevenOpen(false);
-    setDraftPercents({});
+    setCopyOpen(false);
   };
 
-  const handleApproveUneven = () => {
-    if (!unevenDraftState.canApprove) return;
-    const nonZero = unevenDraftState.entries
-      .filter((s) => percentToBps(s.percent) > 0)
-      .map((s) => ({ personId: s.personId, percent: Math.round(s.percent * 100) / 100 }));
+  const handleApproveUneven = (splits: ExpenseSplit[]) => {
     if (splitMode === 'individuals' && selectedIds.length === 0) {
-      setSelectedIds(nonZero.map((s) => s.personId));
+      setSelectedIds(splits.map((s) => s.personId));
     }
-    setApprovedSplits(nonZero);
+    setApprovedSplits(splits);
     setUnevenOpen(false);
   };
 
@@ -270,8 +228,7 @@ export function ExpensesTab({ state, onRefresh }: ExpensesTabProps) {
     setSplitMode('everyone');
     setSelectedIds([]);
     setApprovedSplits(null);
-    setUnevenOpen(false);
-    setDraftPercents({});
+    closeSplitPanels();
     setError(null);
   };
 
@@ -292,7 +249,7 @@ export function ExpensesTab({ state, onRefresh }: ExpensesTabProps) {
       resetPaymentForm();
       setActiveForm('expense');
     } else {
-      setUnevenOpen(false);
+      closeSplitPanels();
       resetPaymentForm();
       setActiveForm('payment');
     }
@@ -322,6 +279,11 @@ export function ExpensesTab({ state, onRefresh }: ExpensesTabProps) {
       return;
     }
 
+    if (approvedSplits && !fittedSplits) {
+      setError('The dollar split no longer adds up to the amount. Open Uneven split to fix it.');
+      return;
+    }
+
     setSubmitting(true);
     try {
       const payload = {
@@ -330,7 +292,7 @@ export function ExpensesTab({ state, onRefresh }: ExpensesTabProps) {
         amountCents,
         splitEveryone,
         participantIds: splitEveryone ? [] : selectedIds,
-        splits: approvedSplits ?? [],
+        splits: fittedSplits ?? [],
       };
       if (editingId) {
         await api.updateExpense(trip.slug, editingId, payload);
@@ -414,8 +376,7 @@ export function ExpensesTab({ state, onRefresh }: ExpensesTabProps) {
       setSplitMode(exp.splitEveryone ? 'everyone' : 'individuals');
       setSelectedIds(exp.splitEveryone ? [] : exp.participantIds);
       setApprovedSplits(exp.splits && exp.splits.length > 0 ? exp.splits : null);
-      setUnevenOpen(false);
-      setDraftPercents({});
+      closeSplitPanels();
     }
     document.getElementById('log-expense')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
@@ -814,16 +775,63 @@ export function ExpensesTab({ state, onRefresh }: ExpensesTabProps) {
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="text-xs font-semibold text-[var(--c-ink)]">Split between</div>
                   {!unevenOpen && (
-                    <button
-                      type="button"
-                      onClick={openUnevenEditor}
-                      className="inline-flex items-center gap-1 rounded-lg border border-[#D4CBB8] bg-white hover:bg-[var(--c-bg)] px-2.5 min-h-11 text-xs font-medium text-[var(--c-ink)] transition-colors cursor-pointer"
-                    >
-                      <Percent className="w-3 h-3 text-[var(--c-accent)]" />
-                      <span>Uneven split</span>
-                    </button>
+                    <div className="flex flex-wrap gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setCopyOpen(false);
+                          setUnevenOpen(true);
+                        }}
+                        className="inline-flex items-center gap-1 rounded-lg border border-[#D4CBB8] bg-white hover:bg-[var(--c-bg)] px-2.5 min-h-11 text-xs font-medium text-[var(--c-ink)] transition-colors cursor-pointer"
+                      >
+                        <Scale className="w-3 h-3 text-[var(--c-accent)]" />
+                        <span>Uneven split</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setCopyOpen((v) => !v)}
+                        aria-expanded={copyOpen}
+                        className="inline-flex items-center gap-1 rounded-lg border border-[#D4CBB8] bg-white hover:bg-[var(--c-bg)] px-2.5 min-h-11 text-xs font-medium text-[var(--c-ink)] transition-colors cursor-pointer"
+                      >
+                        <Copy className="w-3 h-3 text-[var(--c-accent)]" />
+                        <span>Copy uneven split</span>
+                      </button>
+                    </div>
                   )}
                 </div>
+
+                {copyOpen && !unevenOpen && (
+                  <div
+                    role="group"
+                    aria-label="Copy uneven split from"
+                    className="rounded-xl border border-[#D8CEBC] bg-white divide-y divide-[#EAE4D8] max-h-64 overflow-y-auto"
+                  >
+                    {copyableExpenses.length === 0 ? (
+                      <p className="px-3 py-2.5 text-xs text-[#6B7770]">
+                        No other expense has an uneven split yet.
+                      </p>
+                    ) : (
+                      copyableExpenses.map((exp) => (
+                        <button
+                          key={exp.id}
+                          type="button"
+                          onClick={() => handleCopySplit(exp)}
+                          className="w-full min-h-11 px-3 py-1.5 text-left text-xs hover:bg-[var(--c-bg)] cursor-pointer"
+                        >
+                          <span className="flex justify-between gap-2 font-medium text-[var(--c-ink)]">
+                            <span className="min-w-0 truncate">{exp.description}</span>
+                            <span className="shrink-0 tabular-nums">
+                              {formatMoneyExact(exp.amountCents)}
+                            </span>
+                          </span>
+                          <span className="block text-[11px] text-[#6B7770] break-words">
+                            {formatUnevenSplitSummary(exp.splits!, peopleById)}
+                          </span>
+                        </button>
+                      ))
+                    )}
+                  </div>
+                )}
 
                 <div className="grid grid-cols-2 gap-2">
                   <label
@@ -840,7 +848,7 @@ export function ExpensesTab({ state, onRefresh }: ExpensesTabProps) {
                       onChange={() => {
                         setSplitMode('everyone');
                         setApprovedSplits(null);
-                        handleCancelUneven();
+                        closeSplitPanels();
                       }}
                       className="accent-[var(--c-accent)]"
                     />
@@ -862,7 +870,7 @@ export function ExpensesTab({ state, onRefresh }: ExpensesTabProps) {
                         setSplitMode('individuals');
                         setSelectedIds([]);
                         setApprovedSplits(null);
-                        handleCancelUneven();
+                        closeSplitPanels();
                       }}
                       className="accent-[var(--c-accent)]"
                     />
@@ -899,7 +907,20 @@ export function ExpensesTab({ state, onRefresh }: ExpensesTabProps) {
                 {approvedSplits && !unevenOpen && (
                   <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--c-accent)]/35 bg-white px-3 py-2 text-xs">
                     <span className="text-[var(--c-ink)] font-medium break-words min-w-0">
-                      {formatUnevenSplitSummary(approvedSplits, peopleById)}
+                      {formatUnevenSplitSummary(fittedSplits ?? approvedSplits, peopleById)}
+                      {approvedShares && (
+                        <span className="block text-[11px] font-normal text-[#6B7770] tabular-nums">
+                          {people
+                            .filter((p) => (approvedShares.get(p.id) ?? 0) > 0)
+                            .map((p) => `${p.name} ${formatMoneyExact(approvedShares.get(p.id)!)}`)
+                            .join(' · ')}
+                        </span>
+                      )}
+                      {!fittedSplits && (
+                        <span className="block text-[11px] font-normal text-[#9E4B32]">
+                          Doesn't add up to the amount. Open Uneven split to fix it.
+                        </span>
+                      )}
                     </span>
                     <button
                       type="button"
@@ -912,101 +933,13 @@ export function ExpensesTab({ state, onRefresh }: ExpensesTabProps) {
                 )}
 
                 {unevenOpen && (
-                  <div
-                    role="region"
-                    aria-label="Uneven split percentages"
-                    className="rounded-xl border border-[#D8CEBC] bg-white p-3.5 space-y-3"
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-xs font-semibold text-[var(--c-ink)]">
-                        Uneven split (%)
-                      </span>
-                      <span className="text-[11px] text-[#6B7770]">
-                        {liveExpenseAmountCents && liveExpenseAmountCents > 0
-                          ? `Splitting ${formatMoneyExact(liveExpenseAmountCents)}`
-                          : 'Enter Amount ($) to see live shares'}
-                      </span>
-                    </div>
-
-                    <div className="space-y-2">
-                      {unevenParticipants.map((person) => {
-                        const liveCents = unevenDraftState.liveAmounts.get(person.id) ?? 0;
-                        return (
-                          <div
-                            key={person.id}
-                            className="flex items-center justify-between gap-2"
-                          >
-                            <label
-                              htmlFor={`uneven-pct-${person.id}`}
-                              className="text-xs font-medium text-[var(--c-ink)] truncate min-w-0 flex-1"
-                            >
-                              {person.name}
-                            </label>
-                            <div className="flex items-center gap-1 shrink-0">
-                              <input
-                                id={`uneven-pct-${person.id}`}
-                                type="text"
-                                inputMode="decimal"
-                                aria-label={`${person.name} percentage`}
-                                value={draftPercents[person.id] ?? ''}
-                                onChange={(e) =>
-                                  setDraftPercents((prev) => ({
-                                    ...prev,
-                                    [person.id]: e.target.value,
-                                  }))
-                                }
-                                placeholder="0"
-                                className="w-16 rounded-lg border border-[#DCD4C6] bg-[var(--c-bg)] px-2 py-1.5 text-right text-xs tabular-nums focus:bg-white focus:outline-none focus:border-[var(--c-accent)]"
-                              />
-                              <span className="text-xs text-[#6B7770]">%</span>
-                            </div>
-                            <span className="w-20 text-right text-xs font-semibold tabular-nums text-[var(--c-ink)] shrink-0">
-                              {formatMoneyExact(liveCents)}
-                            </span>
-                          </div>
-                        );
-                      })}
-                    </div>
-
-                    <div className="pt-2.5 border-t border-[#EAE4D8] flex flex-wrap items-center justify-between gap-2">
-                      <div className="text-xs font-semibold tabular-nums">
-                        <span
-                          className={
-                            unevenDraftState.canApprove ? 'text-emerald-700' : 'text-[#9E4B32]'
-                          }
-                        >
-                          Total: {formatPercent(unevenDraftState.totalPercent)}
-                        </span>
-                        {!unevenDraftState.canApprove && (
-                          <span className="ml-1.5 font-normal text-[#6B7770]">
-                            {unevenDraftState.hasInvalidInput
-                              ? '(check numbers)'
-                              : unevenDraftState.totalBps < PERCENT_BPS_TOTAL
-                                ? `(${formatPercent((PERCENT_BPS_TOTAL - unevenDraftState.totalBps) / 100)} left)`
-                                : `(${formatPercent((unevenDraftState.totalBps - PERCENT_BPS_TOTAL) / 100)} over)`}
-                          </span>
-                        )}
-                      </div>
-
-                      <div className="flex items-center gap-2 ml-auto">
-                        <button
-                          type="button"
-                          onClick={handleCancelUneven}
-                          className="rounded-lg border border-[#DCD4C6] bg-white hover:bg-[var(--c-bg)] px-3 min-h-11 text-xs font-medium text-[#57645C] cursor-pointer"
-                        >
-                          Cancel
-                        </button>
-                        <button
-                          type="button"
-                          disabled={!unevenDraftState.canApprove}
-                          onClick={handleApproveUneven}
-                          className="rounded-lg bg-[var(--c-accent)] hover:bg-[var(--c-accent-hover)] disabled:opacity-45 disabled:cursor-not-allowed text-white px-3 min-h-11 text-xs font-medium transition-colors cursor-pointer"
-                        >
-                          Approve
-                        </button>
-                      </div>
-                    </div>
-                  </div>
+                  <UnevenSplitEditor
+                    participants={unevenParticipants}
+                    amountCents={liveExpenseAmountCents ?? 0}
+                    initial={fittedSplits ?? approvedSplits}
+                    onCancel={closeSplitPanels}
+                    onApprove={handleApproveUneven}
+                  />
                 )}
               </div>
 

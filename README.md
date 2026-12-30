@@ -58,7 +58,13 @@ Two plain-text lists: shared gear (with `#` subheadings and automatic name tags 
 
 Choose **Log expense / payment** to record a shared cost or money already sent between two people. Payments include a date and optional note, appear in the expense list, and update the remaining balances. You can edit or delete either kind of entry.
 
-Expenses split evenly by default across everyone or the people you select. Choose **Uneven split** to enter percentages and preview each person's share. When the total reaches 100%, select **Approve** to apply the split, then save the expense. Shares are rounded to cents and always add up to the expense total.
+Expenses split evenly by default across everyone or the people you select. Choose **Uneven split** for anything else, preview each person's share, and select **Approve** to apply it before saving:
+
+- **Ratio** (the default) starts everyone at 1 share. Step people up or down, or to 0 to leave them out.
+- **Dollars** takes exact amounts for some people. **Allocate the rest** divides what is left evenly among everyone still blank, and re-divides it if the expense amount changes.
+- **Percent** takes percentages that total 100%.
+
+**Copy uneven split** reuses the split from another expense, so each person covers the same proportion. Dollar splits copy as proportions, because the new expense can have a different total. Shares are rounded to cents and always add up to the expense total.
 
 Settle-up routes remaining balances through one hub person, with Venmo links and a paid checklist.
 
