@@ -210,7 +210,19 @@ export interface ExpenseSplit {
   personId: string;
   /** Percentage of total (0..100, up to 2 decimal places; entries sum to 100). */
   percent: number;
+  /**
+   * Exact integer weight used instead of percent when present on every entry
+   * (ratio shares, or cents for dollar splits), so rounding percentages never moves money.
+   */
+  weight?: number;
+  /**
+   * How the weight was entered: 'ratio' shares, a fixed dollar 'amount', or an even part of
+   * the 'rest' after fixed amounts. Absent for percentage splits.
+   */
+  basis?: ExpenseSplitBasis;
 }
+
+export type ExpenseSplitBasis = 'ratio' | 'amount' | 'rest';
 
 export interface Expense {
   id: string;

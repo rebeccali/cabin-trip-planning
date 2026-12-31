@@ -69,66 +69,117 @@ export function validateUnevenSplits(splits: readonly ExpenseSplit[]): UnevenSpl
   return { valid: true, totalBps, totalPercent: 100 };
 }
 
+/** The integer weight an entry carries: its exact weight if it has one, else its basis points. */
+export function splitWeight(split: ExpenseSplit): number {
+  if (split.weight !== undefined) return split.weight;
+  return Number.isFinite(split.percent) && split.percent > 0 ? percentToBps(split.percent) : 0;
+}
+
 /**
- * Allocates `amountCents` across `splits` using exact integer basis points and the
- * Largest Remainder Method (Hamilton's method), guaranteeing that 0% entries get 0 cents
- * and allocated cents always sum strictly to `amountCents`.
+ * Divides `total` in proportion to integer weights using the Largest Remainder Method
+ * (Hamilton's method). Zero weights get 0 and the parts always sum strictly to `total`.
  */
+function allocateByWeight(
+  total: number,
+  entries: ReadonlyArray<{ personId: string; weight: number }>,
+): Map<string, number> {
+  const result = new Map<string, number>(entries.map((e) => [e.personId, 0]));
+  const active = entries.filter((e) => e.weight > 0);
+  if (total <= 0 || active.length === 0) return result;
+
+  // BigInt because cents * cents can pass Number.MAX_SAFE_INTEGER.
+  const totalWeight = active.reduce((sum, e) => sum + BigInt(e.weight), 0n);
+  const parts = active.map((e) => {
+    const numerator = BigInt(total) * BigInt(e.weight);
+    return {
+      ...e,
+      floor: Number(numerator / totalWeight),
+      remainder: Number(numerator % totalWeight),
+    };
+  });
+  const leftover = total - parts.reduce((sum, e) => sum + e.floor, 0);
+  parts.sort(
+    (a, b) =>
+      b.remainder - a.remainder || b.weight - a.weight || a.personId.localeCompare(b.personId),
+  );
+  parts.forEach((e, i) => result.set(e.personId, e.floor + (i < leftover ? 1 : 0)));
+  return result;
+}
+
+/** Allocates `amountCents` across `splits`; the shares always sum strictly to `amountCents`. */
 export function allocateUnevenCents(
   amountCents: number,
   splits: readonly ExpenseSplit[],
 ): Map<string, number> {
-  const result = new Map<string, number>();
-  if (amountCents <= 0 || splits.length === 0) {
-    for (const s of splits) result.set(s.personId, 0);
-    return result;
-  }
-
-  const active: Array<{
-    personId: string;
-    bps: number;
-    floorCents: number;
-    remainder: number;
-  }> = [];
-
-  let totalBps = 0;
-  for (const s of splits) {
-    const bps = Number.isFinite(s.percent) && s.percent > 0 ? percentToBps(s.percent) : 0;
-    if (bps > 0) {
-      totalBps += bps;
-      active.push({ personId: s.personId, bps, floorCents: 0, remainder: 0 });
-    } else {
-      result.set(s.personId, 0);
-    }
-  }
-
-  if (totalBps <= 0 || active.length === 0) {
-    return result;
-  }
-
-  let distributed = 0;
-  for (const entry of active) {
-    const numerator = amountCents * entry.bps;
-    entry.floorCents = Math.floor(numerator / totalBps);
-    entry.remainder = numerator % totalBps;
-    distributed += entry.floorCents;
-  }
-
-  const leftover = amountCents - distributed;
-  active.sort(
-    (a, b) =>
-      b.remainder - a.remainder ||
-      b.bps - a.bps ||
-      a.personId.localeCompare(b.personId),
+  return allocateByWeight(
+    amountCents,
+    splits.map((s) => ({ personId: s.personId, weight: splitWeight(s) })),
   );
+}
 
-  for (let i = 0; i < active.length; i++) {
-    const entry = active[i]!;
-    const cents = entry.floorCents + (i < leftover ? 1 : 0);
-    result.set(entry.personId, (result.get(entry.personId) ?? 0) + cents);
-  }
+/** Fills in each entry's percent from its weight, rounded so the percentages total exactly 100. */
+export function withPercents(
+  entries: ReadonlyArray<Omit<ExpenseSplit, 'percent'> & { weight: number }>,
+): ExpenseSplit[] {
+  const bps = allocateByWeight(PERCENT_BPS_TOTAL, entries);
+  return entries.map((e) => ({ ...e, percent: (bps.get(e.personId) ?? 0) / 100 }));
+}
 
-  return result;
+/**
+ * Builds a dollar split: fixed cents for some people, and what is left divided evenly among
+ * `restIds`. Returns null unless the result adds up to exactly `amountCents`.
+ */
+export function buildAmountSplits(
+  amountCents: number,
+  fixed: ReadonlyArray<{ personId: string; cents: number }>,
+  restIds: readonly string[],
+): ExpenseSplit[] | null {
+  const restCents = amountCents - fixed.reduce((sum, f) => sum + f.cents, 0);
+  if (amountCents <= 0 || restCents < 0 || (restIds.length === 0 && restCents !== 0)) return null;
+  const rest = allocateByWeight(
+    restCents,
+    restIds.map((personId) => ({ personId, weight: 1 })),
+  );
+  return withPercents([
+    ...fixed.map((f) => ({ personId: f.personId, weight: f.cents, basis: 'amount' as const })),
+    ...restIds.map((personId) => ({
+      personId,
+      weight: rest.get(personId) ?? 0,
+      basis: 'rest' as const,
+    })),
+  ]);
+}
+
+export function isAmountSplit(splits: readonly ExpenseSplit[]): boolean {
+  return splits.some((s) => s.basis === 'amount' || s.basis === 'rest');
+}
+
+/**
+ * Re-fits a split after the expense amount changes. Ratios and percentages apply to any
+ * amount; dollar splits keep the fixed amounts and re-divide the rest, or return null when
+ * that can't add up.
+ */
+export function refitSplits(
+  amountCents: number,
+  splits: readonly ExpenseSplit[],
+): ExpenseSplit[] | null {
+  if (!isAmountSplit(splits)) return [...splits];
+  return buildAmountSplits(
+    amountCents,
+    splits
+      .filter((s) => s.basis === 'amount')
+      .map((s) => ({ personId: s.personId, cents: splitWeight(s) })),
+    splits.filter((s) => s.basis === 'rest').map((s) => s.personId),
+  );
+}
+
+/**
+ * Copies a split for use on another expense, so each person covers the same proportion.
+ * Dollar amounts become exact proportions because the other expense can have another total.
+ */
+export function copySplits(splits: readonly ExpenseSplit[]): ExpenseSplit[] {
+  if (!isAmountSplit(splits)) return splits.map((s) => ({ ...s }));
+  return splits.map(({ personId, percent, weight }) => ({ personId, percent, weight }));
 }
 
 /**
@@ -177,7 +228,7 @@ export function calculateSettlements(
 
     if (exp.splits && exp.splits.length > 0) {
       const validSplits = exp.splits.filter(
-        (s) => byId.has(s.personId) && Number.isFinite(s.percent) && percentToBps(s.percent) > 0,
+        (s) => byId.has(s.personId) && splitWeight(s) > 0,
       );
       if (validSplits.length === 0) continue;
 
